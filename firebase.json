@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-sjeminvoicemanag-e80c5492-2997-44d2-9374-d3339a40a3aa",
+      "rules": "firestore.rules"
+    }
+  ]
+}

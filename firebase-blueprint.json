@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and authentication data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Client profile, address, GSTIN, and contact details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "companyName": { "type": "string" },
+        "gstin": { "type": "string" },
+        "pan": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "state": { "type": "string" },
+        "stateCode": { "type": "string" },
+        "pincode": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "address", "state", "stateCode"]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Heavy machinery rental tariff, earthwork service, and HSN/SAC code",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "hsnSac": { "type": "string" },
+        "description": { "type": "string" },
+        "unit": { "type": "string" },
+        "rate": { "type": "number" },
+        "defaultRate": { "type": "number" },
+        "category": { "type": "string" },
+        "gstPercent": { "type": "number" },
+        "defaultGstRate": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "hsnSac", "unit", "rate"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Official GST Tax Invoice with line items, tax breakdown, and payment details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "invoiceDate": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customer": { "type": "object" },
+        "items": { "type": "array" },
+        "taxableAmount": { "type": "number" },
+        "cgstAmount": { "type": "number" },
+        "sgstAmount": { "type": "number" },
+        "igstAmount": { "type": "number" },
+        "totalGstAmount": { "type": "number" },
+        "roundOff": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "amountInWords": { "type": "string" },
+        "status": { "type": "string" },
+        "vehicleNumber": { "type": "string" },
+        "siteLocation": { "type": "string" },
+        "notes": { "type": "string" },
+        "terms": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["invoiceNumber", "invoiceDate", "customerId", "grandTotal"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Customer list"
+    },
+    "/services/{serviceId}": {
+      "schema": "Service",
+      "description": "Machinery and services catalog"
+    },
+    "/invoices/{invoiceId}": {
+      "schema": "Invoice",
+      "description": "Invoices collection"
+    }
+  }
+}

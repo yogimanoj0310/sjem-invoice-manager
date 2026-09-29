@@ -1,0 +1,6 @@
+{
+  "name": "SAI JYOTHI EARTH MOVERS (SJEM) - GST Billing",
+  "description": "Professional GST invoice and billing management system for SAI JYOTHI EARTH MOVERS (SJEM), featuring A4 tax invoice generation, customer management, services catalogue, and financial reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

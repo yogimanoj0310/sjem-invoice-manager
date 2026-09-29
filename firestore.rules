@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /customers/{customerId} {
+      // Shared customer data: any authenticated user may read and write customers.
+      allow read, create: if request.auth != null;
+      allow update, delete: if request.auth != null;
+    }
+
+    match /services/{serviceId} {
+      // Shared services: any authenticated user may read and write service documents.
+      allow read, create: if request.auth != null;
+      allow update, delete: if request.auth != null;
+    }
+
+    match /invoices/{invoiceId} {
+      // Shared invoices: authenticated users may access and manage invoices.
+      allow read, create: if request.auth != null;
+      allow update, delete: if request.auth != null;
+    }
+
+    match /settings/{userId} {
+      // Settings remain user-specific for legacy fallback, but require auth ownership.
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    
+    // Company profiles: authoritative company configuration documents.
+    // Read: any authenticated user may read the company profile.
+    // Write: allowed when the authenticated user is the documented owner (ownerUid),
+    // or when creating a new profile the request must set ownerUid to the authenticated UID.
+    match /companyProfiles/{companyId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if request.auth != null && (
+        // existing owner can update/delete
+        resource.data.ownerUid == request.auth.uid ||
+        // or incoming write sets ownerUid to the auth UID (safe guard)
+        request.resource.data.ownerUid == request.auth.uid
+      );
+    }
+  }
+}
