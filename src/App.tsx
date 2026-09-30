@@ -48,6 +48,7 @@ const AppContent: React.FC = () => {
         {activeTab === 'dashboard' && <DashboardPage onNavigate={handleNavigate} />}
         {activeTab === 'invoices' && <InvoicesPage onNavigate={handleNavigate} />}
         {activeTab === 'new-invoice' && <NewInvoicePage onNavigate={handleNavigate} />}
+        {activeTab === 'edit-invoice' && <NewInvoicePage invoiceId={currentParam} onNavigate={handleNavigate} />}
         {activeTab === 'invoice-detail' && (
           <InvoiceDetailPage invoiceId={currentParam || ''} onNavigate={handleNavigate} />
         )}

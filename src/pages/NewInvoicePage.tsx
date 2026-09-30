@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { Customer, InvoiceItem } from '../types';
 import { generateInvoiceNumber } from '../utils/invoiceNumber';
 import { getTodayDateString } from '../utils/date';
-import { calculateInvoiceTotals } from '../utils/gstCalculator';
+import { calculateInvoiceTotals, calculateItemGst } from '../utils/gstCalculator';
 import { numberToWords } from '../utils/numberToWords';
+import { createDocumentId } from '../utils/createDocumentId';
+import { auth } from '../lib/firebase';
 import { CustomerSelector } from '../components/CustomerSelector';
 import { InvoiceItemTable } from '../components/InvoiceItemTable';
 import { InvoiceTotals } from '../components/InvoiceTotals';
@@ -13,11 +15,17 @@ import { ArrowLeft, Save, FileCheck, MapPin, Truck, Hash } from 'lucide-react';
 
 interface NewInvoicePageProps {
   onNavigate: (tab: string, param?: string) => void;
+  invoiceId?: string;
 }
 
-export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) => {
-  const { invoices, customers, companyDetails, addInvoice } = useBilling();
+export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invoiceId }) => {
+  const { invoices, customers, companyDetails, addInvoice, updateInvoice, getInvoiceById, getCustomerById } = useBilling();
   const { showToast } = useToast();
+  const existingInvoice = invoiceId ? getInvoiceById(invoiceId) : undefined;
+  const isSavingRef = useRef(false);
+  const createOperationIdRef = useRef<string | null>(null);
+  const createInvocationCountRef = useRef(0);
+  const [isSaving, setIsSaving] = useState(false);
 
   const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
 
@@ -25,12 +33,13 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
     setDirtyFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
 
-  const [invoiceNumber, setInvoiceNumber] = useState(() => 
-    generateInvoiceNumber(invoices.length, companyDetails.invoicePrefix)
+  const [invoiceNumber, setInvoiceNumber] = useState(() =>
+    existingInvoice?.invoiceNumber ?? generateInvoiceNumber(invoices.length, companyDetails.invoicePrefix)
   );
-  const [invoiceDate, setInvoiceDate] = useState(getTodayDateString());
+  const [invoiceDate, setInvoiceDate] = useState(() => existingInvoice?.invoiceDate ?? getTodayDateString());
 
   const [dueDate, setDueDate] = useState(() => {
+    if (existingInvoice) return existingInvoice.dueDate || '';
     const dueDays = companyDetails.defaultDueDays ?? 15;
     if (!dueDays) return '';
     const d = new Date();
@@ -41,23 +50,44 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
     return `${year}-${month}-${day}`;
   });
 
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(customers[0] || null);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(() =>
+    existingInvoice?.customer || (existingInvoice?.customerId ? getCustomerById(existingInvoice.customerId) || null : customers[0] || null)
+  );
 
   const [placeOfSupply, setPlaceOfSupply] = useState(
-    () => companyDetails.defaultPlaceOfSupply || companyDetails.state || 'Karnataka'
+    () => existingInvoice?.placeOfSupply ?? (companyDetails.defaultPlaceOfSupply || companyDetails.state || 'Karnataka')
   );
   const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState(
-    () => companyDetails.defaultPlaceOfSupplyCode || companyDetails.stateCode || '29'
+    () => existingInvoice?.placeOfSupplyCode ?? (companyDetails.defaultPlaceOfSupplyCode || companyDetails.stateCode || '29')
   );
-  const [siteLocation, setSiteLocation] = useState('');
-  const [vehicleNumber, setVehicleNumber] = useState('');
-  const [workOrderNumber, setWorkOrderNumber] = useState('');
-  const [status, setStatus] = useState<'pending' | 'paid' | 'draft'>('pending');
-  const [notes, setNotes] = useState(() => companyDetails.defaultNotes || '');
+  const [siteLocation, setSiteLocation] = useState(existingInvoice?.siteLocation || '');
+  const [vehicleNumber, setVehicleNumber] = useState(existingInvoice?.vehicleNumber || '');
+  const [workOrderNumber, setWorkOrderNumber] = useState(existingInvoice?.workOrderNumber || '');
+  const [status, setStatus] = useState<'pending' | 'paid' | 'overdue' | 'draft'>(existingInvoice?.status || 'pending');
+  const [notes, setNotes] = useState(() => existingInvoice?.notes || companyDetails.defaultNotes || '');
+  const [terms, setTerms] = useState(() => existingInvoice?.terms || companyDetails.termsAndConditions || '');
 
   const isInterState = placeOfSupplyCode !== companyDetails.stateCode;
+  const previousInterState = useRef(isInterState);
 
-  const [items, setItems] = useState<InvoiceItem[]>([
+  useEffect(() => {
+    if (previousInterState.current !== isInterState) {
+      setItems((currentItems) => currentItems.map((item) => {
+        const calculation = calculateItemGst(item.quantity, item.rate, item.gstRate, isInterState);
+        return {
+          ...item,
+          taxableAmount: calculation.taxableAmount,
+          cgstAmount: calculation.cgstAmount,
+          sgstAmount: calculation.sgstAmount,
+          igstAmount: calculation.igstAmount,
+          totalAmount: calculation.totalAmount,
+        };
+      }));
+      previousInterState.current = isInterState;
+    }
+  }, [isInterState]);
+
+  const [items, setItems] = useState<InvoiceItem[]>(() => existingInvoice?.items || [
     {
       id: 'item-1',
       description: '',
@@ -76,6 +106,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
 
   // Reactive sync when companyDetails/settings or invoices change, updating non-dirtied fields
   useEffect(() => {
+    if (invoiceId) return;
     if (!dirtyFields.invoiceNumber) {
       setInvoiceNumber(generateInvoiceNumber(invoices.length, companyDetails.invoicePrefix));
     }
@@ -106,6 +137,10 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
       setNotes(companyDetails.defaultNotes || '');
     }
 
+    if (!dirtyFields.terms) {
+      setTerms(companyDetails.termsAndConditions || '');
+    }
+
     if (!dirtyFields.items) {
       setItems((prevItems) => {
         if (prevItems.length === 1 && !prevItems[0].description) {
@@ -120,7 +155,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
         return prevItems;
       });
     }
-  }, [companyDetails, invoices.length]);
+  }, [companyDetails, invoices.length, invoiceId]);
 
   const handleSelectCustomer = (c: Customer) => {
     setSelectedCustomer(c);
@@ -134,22 +169,41 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((handleSubmit as any)._isSaving) return;
-    (handleSubmit as any)._isSaving = true;
+    if (!invoiceId) {
+      const operationId = createOperationIdRef.current || createDocumentId('inv');
+      createOperationIdRef.current = operationId;
+      createInvocationCountRef.current += 1;
+      if (import.meta.env.DEV) {
+        console.log('[CREATE DEBUG]', {
+          operationId,
+          documentId: operationId,
+          collection: 'invoices',
+          timestamp: new Date().toISOString(),
+          authUid: auth?.currentUser?.uid ?? null,
+          handlerInvocationCount: createInvocationCountRef.current,
+        });
+      }
+    }
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
+    setIsSaving(true);
     if (!selectedCustomer) {
       showToast('Please select or create a customer first', 'error');
-      (handleSubmit as any)._isSaving = false;
+      isSavingRef.current = false;
+      setIsSaving(false);
       return;
     }
     if (items.length === 0) {
       showToast('Please add at least one line item', 'error');
+      isSavingRef.current = false;
+      setIsSaving(false);
       return;
     }
 
     try {
       const words = numberToWords(totals.grandTotal);
-      const invoiceId = await addInvoice({
-        invoiceNumber,
+      const invoiceData = {
+        invoiceNumber: existingInvoice?.invoiceNumber || invoiceNumber,
         invoiceDate,
         dueDate: dueDate || undefined,
         customerId: selectedCustomer.id,
@@ -171,18 +225,39 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
         amountInWords: words,
         status,
         notes: notes || undefined,
-        terms: companyDetails.termsAndConditions || undefined,
-      });
+        terms: terms || undefined,
+      };
 
-      showToast('Tax invoice created successfully!', 'success');
-      onNavigate('invoice-detail', invoiceId);
-      (handleSubmit as any)._isSaving = false;
+      if (invoiceId) {
+        if (!existingInvoice) throw new Error('Invoice is not available for editing');
+        await updateInvoice(invoiceId, invoiceData);
+        showToast('Invoice updated successfully', 'success');
+        onNavigate('invoice-detail', invoiceId);
+      } else {
+        const operationId = createOperationIdRef.current!;
+        const newInvoiceId = await addInvoice(invoiceData, operationId);
+        showToast('Tax invoice created successfully!', 'success');
+        onNavigate('invoice-detail', newInvoiceId);
+      }
     } catch (err: any) {
-      console.error('Failed to create invoice:', err);
-      showToast('Failed to save invoice', 'error');
-      (handleSubmit as any)._isSaving = false;
+      if (!invoiceId) console.error('Failed to create invoice:', err);
+      showToast(invoiceId ? 'Failed to update invoice' : 'Failed to save invoice', 'error');
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
     }
   };
+
+  if (invoiceId && !existingInvoice) {
+    return (
+      <div className="text-center py-16 space-y-4">
+        <p className="text-sm font-semibold text-neutral-600">Invoice not found.</p>
+        <button type="button" onClick={() => onNavigate('invoices')} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">
+          Back to Invoices
+        </button>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 pb-12">
@@ -191,6 +266,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
         <div className="flex items-center gap-3">
           <button
             type="button"
+            disabled={isSaving}
             onClick={() => onNavigate('invoices')}
             className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer"
           >
@@ -198,20 +274,21 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
           </button>
           <div>
             <h1 className="text-xl md:text-2xl font-black text-neutral-900 tracking-tight">
-              Create GST Tax Invoice
+              {invoiceId ? 'Edit Tax Invoice' : 'Create GST Tax Invoice'}
             </h1>
             <p className="text-xs text-neutral-500">
-              Generate official A4 tax bill for earthworks and heavy machinery rentals
+              {invoiceId ? `Editing Invoice ${existingInvoice?.invoiceNumber}` : 'Generate official A4 tax bill for earthworks and heavy machinery rentals'}
             </p>
           </div>
         </div>
 
         <button
           type="submit"
+            disabled={isSaving}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs shadow-amber-600/20 transition-all cursor-pointer"
         >
           <Save className="w-4 h-4" />
-          <span>Save & View Invoice</span>
+          <span>{isSaving ? 'Saving changes...' : invoiceId ? 'Save Changes' : 'Save & View Invoice'}</span>
         </button>
       </div>
 
@@ -226,6 +303,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
             type="text"
             required
             value={invoiceNumber}
+            readOnly={!!invoiceId}
             onChange={(e) => {
               markDirty('invoiceNumber');
               setInvoiceNumber(e.target.value);
@@ -273,6 +351,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
           >
             <option value="pending">Pending</option>
             <option value="paid">Paid</option>
+            <option value="overdue">Overdue</option>
             <option value="draft">Draft</option>
           </select>
         </div>
@@ -285,7 +364,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
       />
 
       {/* Site Location & Machinery Metadata */}
-      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 md:grid-cols-4 gap-4">
         <div>
           <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5 text-amber-600" />
@@ -346,6 +425,16 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
             className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl font-mono uppercase focus:ring-2 focus:ring-amber-500 outline-none"
           />
         </div>
+
+        <div>
+          <label className="block text-xs font-bold text-neutral-700 mb-1">Work Order Number</label>
+          <input
+            type="text"
+            value={workOrderNumber}
+            onChange={(e) => setWorkOrderNumber(e.target.value)}
+            className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+          />
+        </div>
       </div>
 
       {/* Line Items Table */}
@@ -370,10 +459,41 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
         isInterState={isInterState}
       />
 
+      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label className="block text-xs font-bold text-neutral-700 mb-1">Invoice Notes / Footer Text</label>
+          <textarea
+            value={notes}
+            onChange={(e) => { markDirty('notes'); setNotes(e.target.value); }}
+            rows={3}
+            className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-neutral-700 mb-1">Terms &amp; Conditions</label>
+          <textarea
+            value={terms}
+            onChange={(e) => { markDirty('terms'); setTerms(e.target.value); }}
+            rows={3}
+            className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-neutral-700 mb-1">Invoice Footer (Company Settings)</label>
+          <textarea
+            value={companyDetails.invoiceFooter || ''}
+            readOnly
+            rows={3}
+            className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-xl bg-neutral-50 text-neutral-600"
+          />
+        </div>
+      </div>
+
       {/* Bottom Actions */}
       <div className="flex justify-end gap-3">
         <button
           type="button"
+          disabled={isSaving}
           onClick={() => onNavigate('invoices')}
           className="px-5 py-2.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-200 rounded-xl transition-colors cursor-pointer"
         >
@@ -381,10 +501,11 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate }) =>
         </button>
         <button
           type="submit"
-          className="inline-flex items-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs shadow-amber-600/20 transition-all cursor-pointer"
+          disabled={isSaving}
+          className="inline-flex items-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs shadow-amber-600/20 transition-all cursor-pointer"
         >
           <FileCheck className="w-4 h-4" />
-          <span>Save & Generate Invoice</span>
+          <span>{isSaving ? 'Saving changes...' : invoiceId ? 'Save Changes' : 'Save & Generate Invoice'}</span>
         </button>
       </div>
     </form>

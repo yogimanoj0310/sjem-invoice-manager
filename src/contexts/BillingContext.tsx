@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   collection, 
   onSnapshot, 
   doc, 
   setDoc, 
+  updateDoc,
   getDoc,
   getDocs,
   deleteDoc, 
@@ -23,10 +24,10 @@ interface BillingContextType {
   isLoading: boolean;
   isSettingsLoading: boolean;
   settingsError: string | null;
-  addInvoice: (invoice: Omit<Invoice, 'id'>) => Promise<string>;
+  addInvoice: (invoice: Omit<Invoice, 'id'>, operationId: string) => Promise<string>;
   updateInvoice: (id: string, data: Partial<Invoice>) => Promise<void>;
   deleteInvoice: (id: string) => Promise<void>;
-  addCustomer: (customer: Omit<Customer, 'id'>) => Promise<string>;
+  addCustomer: (customer: Omit<Customer, 'id'>, operationId: string) => Promise<string>;
   updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
   addService: (service: Omit<ServiceItem, 'id'>) => Promise<string>;
@@ -63,6 +64,10 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isSettingsLoading, setIsSettingsLoading] = useState<boolean>(true);
   const [isServicesLoading, setIsServicesLoading] = useState<boolean>(true);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const invoiceCreateInFlight = useRef(new Map<string, Promise<string>>());
+  const invoiceCreateCompleted = useRef(new Set<string>());
+  const customerCreateInFlight = useRef(new Map<string, Promise<string>>());
+  const customerCreateCompleted = useRef(new Set<string>());
   const isLoading = isSettingsLoading || isServicesLoading;
 
   // Firestore synchronization
@@ -292,79 +297,97 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [user]);
 
   // Actions
-    const addInvoice = async (invoiceData: Omit<Invoice, 'id'>): Promise<string> => {
-      if (!user) throw new Error('Authentication required');
-      const id = 'inv-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5);
-      const newInvoice: Invoice = {
-        ...invoiceData,
-        id,
-        // Keep existing userId metadata but do not use it for scoping shared data.
-        userId: user.uid,
-        createdAt: new Date().toISOString(),
-      };
+    const addInvoice = async (invoiceData: Omit<Invoice, 'id'>, operationId: string): Promise<string> => {
+      const id = operationId;
+      if (invoiceCreateCompleted.current.has(id)) return id;
+      const existingOperation = invoiceCreateInFlight.current.get(id);
+      if (existingOperation) return existingOperation;
 
-      // Helper: deep sanitize undefined values by replacing them with null (Firestore rejects undefined)
-      const sanitize = (obj: any): any => {
-        if (obj === undefined) return null;
-        if (obj === null) return null;
-        if (Array.isArray(obj)) return obj.map((v) => sanitize(v));
-        if (typeof obj === 'object') {
-          const out: any = {};
-          for (const [k, v] of Object.entries(obj)) {
-            if (v === undefined) out[k] = null;
-            else out[k] = sanitize(v);
+      const writeOperation = (async () => {
+        if (!user) throw new Error('Authentication required');
+        const newInvoice: Invoice = {
+          ...invoiceData,
+          id,
+          // Keep existing userId metadata but do not use it for scoping shared data.
+          userId: user.uid,
+          createdAt: new Date().toISOString(),
+        };
+
+        const sanitize = (obj: any): any => {
+          if (obj === undefined || obj === null) return null;
+          if (Array.isArray(obj)) return obj.map(sanitize);
+          if (typeof obj === 'object') {
+            return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, sanitize(value)]));
           }
-          return out;
+          return obj;
+        };
+
+        try {
+          if (import.meta.env.DEV) {
+            console.log('[FIRESTORE WRITE DEBUG]', {
+              operationId: id,
+              collection: 'invoices',
+              documentPath: `invoices/${id}`,
+              documentId: id,
+            });
+          }
+          await setDoc(doc(db, 'invoices', id), sanitize(newInvoice));
+          if (import.meta.env.DEV) {
+            console.log('[FIRESTORE SUCCESS DEBUG]', { operationId: id, documentPath: `invoices/${id}` });
+          }
+          setInvoices((prev) => (
+            prev.some((invoice) => invoice.id === id)
+              ? prev.map((invoice) => invoice.id === id ? newInvoice : invoice)
+              : [newInvoice, ...prev]
+          ));
+          return id;
+        } catch (err: any) {
+          console.error('[FIRESTORE ERROR DEBUG]', {
+            operationId: id,
+            documentPath: `invoices/${id}`,
+            firebaseErrorCode: err?.code || null,
+            firebaseErrorMessage: err?.message || String(err),
+          });
+          throw err;
         }
-        return obj;
-      };
+      })();
 
-      const diag = getFirebaseDiagnostics();
-
-      // Diagnostics before write
+      invoiceCreateInFlight.current.set(id, writeOperation);
       try {
-        console.log('[Invoices Debug] Preparing to write invoice', {
-          projectId: diag.projectId,
-          firestoreDatabaseId: diag.firestoreDatabaseId,
-          authCurrentUserUid: auth?.currentUser?.uid ?? null,
-          authFromContextUid: user.uid,
-          invoiceId: id,
-          invoiceNumber: invoiceData.invoiceNumber,
-          writeCollection: 'invoices',
-          writePath: `invoices/${id}`,
-        });
-      } catch (e) {
-        console.warn('[Invoices Debug] diagnostics logging failed', e);
+        const createdId = await writeOperation;
+        invoiceCreateCompleted.current.add(id);
+        return createdId;
+      } finally {
+        invoiceCreateInFlight.current.delete(id);
       }
-
-      const sanitizedInvoice = sanitize(newInvoice);
-
-      try {
-        await setDoc(doc(db, 'invoices', id), sanitizedInvoice);
-        // update local state only after Firestore write succeeds
-        setInvoices((prev) => [newInvoice, ...prev]);
-      } catch (err: any) {
-        console.error('[Invoices Debug] Failed to save invoice to Firestore:', {
-          code: err?.code || null,
-          message: err?.message || String(err),
-          invoiceId: id,
-          invoiceNumber: invoiceData.invoiceNumber,
-          writePath: `invoices/${id}`,
-          authCurrentUserUid: auth?.currentUser?.uid ?? null,
-          authFromContextUid: user.uid,
-        });
-        throw err;
-      }
-      return id;
-  };
+    };
 
   const updateInvoice = async (id: string, data: Partial<Invoice>): Promise<void> => {
     if (!user) throw new Error('Authentication required');
+    const existingInvoice = invoices.find((invoice) => invoice.id === id);
+    const { id: _documentId, invoiceNumber: _invoiceNumber, createdAt: _createdAt, userId: _userId, ...editableData } = data;
+    const updatedAt = new Date().toISOString();
+    const sanitize = (value: any): any => {
+      if (value === undefined || value === null) return null;
+      if (Array.isArray(value)) return value.map(sanitize);
+      if (typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).map(([key, nestedValue]) => [key, sanitize(nestedValue)]));
+      }
+      return value;
+    };
+    const sanitizedData = sanitize({ ...editableData, updatedAt });
     try {
-      await setDoc(doc(db, 'invoices', id), { ...data, userId: user.uid }, { merge: true });
-      setInvoices((prev) => prev.map((inv) => (inv.id === id ? { ...inv, ...data } : inv)));
+      await updateDoc(doc(db, 'invoices', id), sanitizedData);
+      setInvoices((prev) => prev.map((inv) => (inv.id === id ? { ...inv, ...sanitizedData } : inv)));
     } catch (err: any) {
-      console.error('Failed to update invoice in Firestore:', err?.code || '', err?.message || String(err));
+      if (import.meta.env.DEV) {
+        console.error('Failed to update invoice in Firestore:', {
+          invoiceId: id,
+          invoiceNumber: existingInvoice?.invoiceNumber || data.invoiceNumber || null,
+          code: err?.code || null,
+          message: err?.message || String(err),
+        });
+      }
       throw err;
     }
   };
@@ -380,31 +403,66 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-    const addCustomer = async (customerData: Omit<Customer, 'id'>): Promise<string> => {
-      if (!user) throw new Error('Authentication required');
-      const id = 'cust-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5);
-      const newCustomer: Customer = {
-        ...customerData,
-        id,
-        // Preserve creator metadata but customers are shared across authenticated users.
-        userId: user.uid,
-        createdAt: new Date().toISOString(),
-      };
+    const addCustomer = async (customerData: Omit<Customer, 'id'>, operationId: string): Promise<string> => {
+      const id = operationId;
+      if (customerCreateCompleted.current.has(id)) return id;
+      const existingOperation = customerCreateInFlight.current.get(id);
+      if (existingOperation) return existingOperation;
 
+      const writeOperation = (async () => {
+        if (!user) throw new Error('Authentication required');
+        const newCustomer: Customer = {
+          ...customerData,
+          id,
+          // Preserve creator metadata but customers are shared across authenticated users.
+          userId: user.uid,
+          createdAt: new Date().toISOString(),
+        };
+
+        try {
+          if (import.meta.env.DEV) {
+            console.log('[FIRESTORE WRITE DEBUG]', {
+              operationId: id,
+              collection: 'customers',
+              documentPath: `customers/${id}`,
+              documentId: id,
+            });
+          }
+          await setDoc(doc(db, 'customers', id), newCustomer);
+          if (import.meta.env.DEV) {
+            console.log('[FIRESTORE SUCCESS DEBUG]', { operationId: id, documentPath: `customers/${id}` });
+          }
+          setCustomers((prev) => (
+            prev.some((customer) => customer.id === id)
+              ? prev.map((customer) => customer.id === id ? newCustomer : customer)
+              : [...prev, newCustomer]
+          ));
+          return id;
+        } catch (err: any) {
+          console.error('[FIRESTORE ERROR DEBUG]', {
+            operationId: id,
+            documentPath: `customers/${id}`,
+            firebaseErrorCode: err?.code || null,
+            firebaseErrorMessage: err?.message || String(err),
+          });
+          throw err;
+        }
+      })();
+
+      customerCreateInFlight.current.set(id, writeOperation);
       try {
-        await setDoc(doc(db, 'customers', id), newCustomer);
-        setCustomers((prev) => [...prev, newCustomer]);
-      } catch (err: any) {
-        console.error('Failed to save customer to Firestore:', err?.code || '', err?.message || String(err));
-        throw err;
+        const createdId = await writeOperation;
+        customerCreateCompleted.current.add(id);
+        return createdId;
+      } finally {
+        customerCreateInFlight.current.delete(id);
       }
-      return id;
-  };
+    };
 
   const updateCustomer = async (id: string, data: Partial<Customer>): Promise<void> => {
     if (!user) throw new Error('Authentication required');
     try {
-      await setDoc(doc(db, 'customers', id), { ...data, userId: user.uid }, { merge: true });
+      await updateDoc(doc(db, 'customers', id), { ...data, userId: user.uid });
       setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...data } : c)));
     } catch (err: any) {
       console.error('Failed to update customer in Firestore:', err?.code || '', err?.message || String(err));

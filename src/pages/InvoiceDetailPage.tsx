@@ -3,7 +3,7 @@ import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { InvoicePreview } from '../components/InvoicePreview';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { ArrowLeft, CheckCircle2, Clock, Trash2, Printer } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Trash2, Printer, Pencil } from 'lucide-react';
 
 interface InvoiceDetailPageProps {
   invoiceId: string;
@@ -14,6 +14,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
   const { getInvoiceById, getCustomerById, companyDetails, updateInvoice, deleteInvoice } = useBilling();
   const { showToast } = useToast();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showPaidEditConfirm, setShowPaidEditConfirm] = useState(false);
 
   const invoice = getInvoiceById(invoiceId);
 
@@ -42,6 +43,14 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
     await deleteInvoice(invoice.id);
     showToast('Invoice deleted', 'success');
     onNavigate('invoices');
+  };
+
+  const handleEdit = () => {
+    if (invoice.status === 'paid') {
+      setShowPaidEditConfirm(true);
+      return;
+    }
+    onNavigate('edit-invoice', invoice.id);
   };
 
   // Resolve customer: prefer embedded invoice.customer, fall back to BillingContext's customer lookup
@@ -190,6 +199,11 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
             <span>Print / PDF</span>
           </button>
 
+          <button onClick={handleEdit} className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-xl border border-neutral-200 transition-colors cursor-pointer">
+            <Pencil className="w-4 h-4" />
+            <span>Edit Invoice</span>
+          </button>
+
           <button
             onClick={() => setShowDeleteConfirm(true)}
             className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
@@ -212,6 +226,19 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
         isDestructive={true}
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteConfirm(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={showPaidEditConfirm}
+        title="Edit Paid Invoice"
+        message="This invoice is marked as PAID. Are you sure you want to edit it?"
+        confirmLabel="Continue Editing"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          setShowPaidEditConfirm(false);
+          onNavigate('edit-invoice', invoice.id);
+        }}
+        onCancel={() => setShowPaidEditConfirm(false)}
       />
     </div>
   );

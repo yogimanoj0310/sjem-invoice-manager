@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Customer } from '../types';
 import { useBilling } from '../contexts/BillingContext';
+import { useToast } from '../contexts/ToastContext';
+import { createDocumentId } from '../utils/createDocumentId';
+import { auth } from '../lib/firebase';
 import { Building, Plus, Search, Check, UserPlus } from 'lucide-react';
 
 interface CustomerSelectorProps {
@@ -13,8 +16,13 @@ export const CustomerSelector: React.FC<CustomerSelectorProps> = ({
   onSelectCustomer,
 }) => {
   const { customers, companyDetails, addCustomer } = useBilling();
+  const { showToast } = useToast();
+  const submittingRef = useRef(false);
+  const createOperationIdRef = useRef<string | null>(null);
+  const createInvocationCountRef = useRef(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddingNew, setIsAddingNew] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const [newCust, setNewCust] = useState({
     name: '',
     companyName: '',
@@ -34,28 +42,58 @@ export const CustomerSelector: React.FC<CustomerSelectorProps> = ({
       (c.gstin && c.gstin.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const handleCreateCustomer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCust.name.trim()) return;
+  const handleCreateCustomer = async () => {
+    const operationId = createOperationIdRef.current || createDocumentId('cust');
+    createOperationIdRef.current = operationId;
+    createInvocationCountRef.current += 1;
+    if (import.meta.env.DEV) {
+      console.log('[CREATE DEBUG]', {
+        operationId,
+        documentId: operationId,
+        collection: 'customers',
+        timestamp: new Date().toISOString(),
+        authUid: auth?.currentUser?.uid ?? null,
+        handlerInvocationCount: createInvocationCountRef.current,
+      });
+    }
+    if (submittingRef.current) return;
+    if (!newCust.name.trim() || !newCust.address.trim()) {
+      showToast('Please enter the customer name and billing address', 'error');
+      return;
+    }
 
-    const id = await addCustomer(newCust);
-    const createdCustomer: Customer = {
-      ...newCust,
-      id,
-    };
-    onSelectCustomer(createdCustomer);
-    setIsAddingNew(false);
-    setNewCust({
-      name: '',
-      companyName: '',
-      gstin: '',
-      address: '',
-      city: companyDetails.city || 'Bengaluru',
-      state: companyDetails.state || 'Karnataka',
-      stateCode: companyDetails.stateCode || '29',
-      phone: '',
-      email: '',
-    });
+    submittingRef.current = true;
+    setIsCreating(true);
+    try {
+      const id = await addCustomer(newCust, operationId);
+      const createdCustomer: Customer = { ...newCust, id };
+      onSelectCustomer(createdCustomer);
+      setIsAddingNew(false);
+      setNewCust({
+        name: '',
+        companyName: '',
+        gstin: '',
+        address: '',
+        city: companyDetails.city || 'Bengaluru',
+        state: companyDetails.state || 'Karnataka',
+        stateCode: companyDetails.stateCode || '29',
+        phone: '',
+        email: '',
+      });
+    } catch (err) {
+      console.error('Failed to create customer from invoice form:', err);
+      showToast('Failed to save client', 'error');
+    } finally {
+      submittingRef.current = false;
+      setIsCreating(false);
+    }
+  };
+
+  const handleCustomerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void handleCreateCustomer();
   };
 
   return (
@@ -67,7 +105,12 @@ export const CustomerSelector: React.FC<CustomerSelectorProps> = ({
         </label>
         <button
           type="button"
-          onClick={() => setIsAddingNew(!isAddingNew)}
+          disabled={isCreating}
+          onClick={() => {
+            createOperationIdRef.current = null;
+            createInvocationCountRef.current = 0;
+            setIsAddingNew(!isAddingNew);
+          }}
           className="text-xs font-semibold text-amber-600 hover:text-amber-700 flex items-center gap-1 cursor-pointer"
         >
           {isAddingNew ? 'Select Existing' : <><UserPlus className="w-3.5 h-3.5" /> Add New Customer</>}
@@ -129,7 +172,7 @@ export const CustomerSelector: React.FC<CustomerSelectorProps> = ({
           )}
         </div>
       ) : (
-        <form onSubmit={handleCreateCustomer} className="space-y-3 pt-2">
+        <div role="group" aria-label="Create customer" onKeyDown={handleCustomerKeyDown} className="space-y-3 pt-2">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">Company / Customer Name *</label>
@@ -186,19 +229,26 @@ export const CustomerSelector: React.FC<CustomerSelectorProps> = ({
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setIsAddingNew(false)}
+              disabled={isCreating}
+              onClick={() => {
+                createOperationIdRef.current = null;
+                createInvocationCountRef.current = 0;
+                setIsAddingNew(false);
+              }}
               className="px-3 py-1.5 text-xs text-neutral-600 hover:bg-neutral-100 rounded-lg"
             >
               Cancel
             </button>
             <button
-              type="submit"
+              type="button"
+              disabled={isCreating}
+              onClick={() => void handleCreateCustomer()}
               className="px-3 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg"
             >
-              Save Customer
+              {isCreating ? 'Saving...' : 'Save Customer'}
             </button>
           </div>
-        </form>
+        </div>
       )}
     </div>
   );

@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { Customer } from '../types';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
+import { createDocumentId } from '../utils/createDocumentId';
+import { auth } from '../lib/firebase';
 import { 
   Users, 
   Search, 
@@ -25,6 +27,10 @@ interface CustomersPageProps {
 export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
   const { customers, invoices, companyDetails, addCustomer, updateCustomer, deleteCustomer } = useBilling();
   const { showToast } = useToast();
+  const submittingRef = useRef(false);
+  const createOperationIdRef = useRef<string | null>(null);
+  const createInvocationCountRef = useRef(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,6 +60,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
   );
 
   const openAddModal = () => {
+    createOperationIdRef.current = null;
+    createInvocationCountRef.current = 0;
     setEditingCustomer(null);
     setFormData({
       name: '',
@@ -72,6 +80,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
   };
 
   const openEditModal = (c: Customer) => {
+    createOperationIdRef.current = null;
+    createInvocationCountRef.current = 0;
     setEditingCustomer(c);
     setFormData({
       name: c.name,
@@ -91,19 +101,41 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editingCustomer) {
+      const operationId = createOperationIdRef.current || createDocumentId('cust');
+      createOperationIdRef.current = operationId;
+      createInvocationCountRef.current += 1;
+      if (import.meta.env.DEV) {
+        console.log('[CREATE DEBUG]', {
+          operationId,
+          documentId: operationId,
+          collection: 'customers',
+          timestamp: new Date().toISOString(),
+          authUid: auth?.currentUser?.uid ?? null,
+          handlerInvocationCount: createInvocationCountRef.current,
+        });
+      }
+    }
+    if (submittingRef.current) return;
     if (!formData.name.trim()) return;
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
       if (editingCustomer) {
         await updateCustomer(editingCustomer.id, formData);
         showToast('Client details updated', 'success');
       } else {
-        await addCustomer(formData);
+        const operationId = createOperationIdRef.current!;
+        await addCustomer(formData, operationId);
         showToast('Client added successfully', 'success');
       }
       setModalOpen(false);
     } catch (err) {
       showToast('Error saving client', 'error');
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -257,6 +289,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
                 {editingCustomer ? 'Edit Client Details' : 'Add New Client / Company'}
               </h3>
               <button
+                type="button"
+                disabled={isSubmitting}
                 onClick={() => setModalOpen(false)}
                 className="text-neutral-400 hover:text-neutral-600 p-1"
               >
@@ -370,6 +404,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
               <div className="flex justify-end gap-2 pt-4 border-t border-neutral-100">
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => setModalOpen(false)}
                   className="px-4 py-2 text-neutral-600 hover:bg-neutral-100 rounded-xl font-medium"
                 >
@@ -377,9 +412,10 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl font-bold"
                 >
-                  {editingCustomer ? 'Update Client' : 'Save Client'}
+                  {isSubmitting ? 'Saving...' : editingCustomer ? 'Update Client' : 'Save Client'}
                 </button>
               </div>
             </form>
