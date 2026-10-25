@@ -17,4 +17,23 @@
   .print-only {
     display: block !important;
   }
+  .quotation-a4 {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .quotation-a4 thead {
+    display: table-header-group;
+  }
+  .quotation-a4 tr,
+  .quotation-a4 th,
+  .quotation-a4 td,
+  .quotation-keep-together {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

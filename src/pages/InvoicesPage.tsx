@@ -6,6 +6,7 @@ import { StatusBadge } from '../components/ui/StatusBadge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../contexts/ToastContext';
+import { appRoutes } from '../utils/routes';
 import { 
   PlusCircle, 
   Search, 
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react';
 
 interface InvoicesPageProps {
-  onNavigate: (tab: string, param?: string) => void;
+  onNavigate: (path: string) => void;
 }
 
 export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
@@ -68,7 +69,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
           </p>
         </div>
         <button
-          onClick={() => onNavigate('new-invoice')}
+          onClick={() => onNavigate(appRoutes.newInvoice)}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
         >
           <PlusCircle className="w-4 h-4" />
@@ -112,7 +113,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
           title="No Invoices Found"
           description={searchTerm ? "No tax invoices match your search query." : "You haven't issued any invoices yet."}
           actionText="Create First Invoice"
-          onAction={() => onNavigate('new-invoice')}
+          onAction={() => onNavigate(appRoutes.newInvoice)}
         />
       ) : (
         <div className="bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
@@ -164,7 +165,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
                     <td className="p-3.5 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <button
-                          onClick={() => onNavigate('invoice-detail', inv.id)}
+                          onClick={() => onNavigate(appRoutes.invoice(inv.id))}
                           className="p-1.5 text-neutral-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg cursor-pointer"
                           title="View / Print Tax Invoice"
                         >

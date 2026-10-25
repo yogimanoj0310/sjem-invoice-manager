@@ -31,6 +31,7 @@ function toFormState(details: CompanyDetails): CompanyDetails {
     branch: details.branch ?? '',
     upiId: details.upiId ?? '',
     invoicePrefix: details.invoicePrefix ?? '',
+    quotationPrefix: details.quotationPrefix ?? '',
     defaultDueDays: details.defaultDueDays ?? 15,
     defaultGstRate: details.defaultGstRate ?? 18,
     defaultHsnSac: details.defaultHsnSac ?? '',
@@ -43,8 +44,19 @@ function toFormState(details: CompanyDetails): CompanyDetails {
 }
 
 export const SettingsPage: React.FC = () => {
-  const { companyDetails, updateCompanyDetails, isSettingsLoading, settingsError } = useBilling();
-  const { settingsDiagnostic } = useBilling();
+  const {
+    companyDetails,
+    companyDocPath,
+    updateCompanyDetails,
+    isSettingsLoading,
+    settingsError,
+    activeCompanyId,
+    activeCompany,
+    availableCompanies,
+    switchCompany,
+    isCompanySetupComplete,
+    settingsDiagnostic,
+  } = useBilling();
   const { showToast } = useToast();
 
   const [form, setForm] = useState<CompanyDetails>(() => toFormState(companyDetails));
@@ -129,8 +141,70 @@ export const SettingsPage: React.FC = () => {
     );
   }
 
+  const isSetupComplete = isCompanySetupComplete(companyDetails);
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6 pb-12">
+      {/* Header & Active Company Selection */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Company Profile</span>
+            <span
+              className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full ${
+                isSetupComplete
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+              }`}
+            >
+              {isSetupComplete ? 'Setup Active' : 'Setup Incomplete'}
+            </span>
+          </div>
+          <h1 className="text-xl md:text-2xl font-black text-neutral-900 tracking-tight">
+            {activeCompany.name}
+          </h1>
+          <p className="text-xs text-neutral-500 mt-0.5">
+            Configure legal entity details, GSTIN, PAN, bank accounts, and invoice/quotation templates for {activeCompany.shortName}.
+          </p>
+        </div>
+
+        {/* Company Quick-Switch Tabs */}
+        <div className="flex items-center gap-1.5 p-1 bg-white rounded-xl border border-neutral-200 shadow-xs">
+          {availableCompanies.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => switchCompany(c.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                c.id === activeCompanyId
+                  ? 'bg-amber-600 text-white shadow-xs font-black'
+                  : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100'
+              }`}
+            >
+              {c.shortName}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Incomplete Setup Alert for MNTS or Unconfigured Profile */}
+      {!isSetupComplete && (
+        <div className="p-4 bg-amber-50 border border-amber-200/90 rounded-2xl flex items-start gap-3">
+          <div className="w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700 shrink-0 mt-0.5">
+            <Building className="w-4 h-4" />
+          </div>
+          <div className="text-xs text-amber-950">
+            <h4 className="font-bold text-sm text-amber-900">
+              {activeCompany.name} — Legal & Banking Details Required
+            </h4>
+            <p className="mt-1 text-neutral-700 leading-relaxed">
+              Official tax invoices cannot be issued for {activeCompany.shortName} until verified legal details are saved.
+              Please enter the official GSTIN, PAN, registered office address, and bank account information below and click Save Settings.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* DIAGNOSTIC BANNER — shows Firestore write result on-screen */}
       {diagnostic.status !== 'idle' && (
         <div
@@ -145,9 +219,10 @@ export const SettingsPage: React.FC = () => {
           <div className="font-bold">[SETTINGS DIAGNOSTIC] {diagnostic.timestamp}</div>
           <div>{diagnostic.message}</div>
           {diagnostic.status === 'error' && (
-            <div className="mt-1 font-bold text-red-900">
+            <div className="mt-1 font-bold text-red-900 whitespace-pre-line">
               ⚠️ Firestore write FAILED. Check if Firestore security rules are deployed.
-              Go to: Firebase Console → Firestore → Rules → Verify rules allow write to settings/{'{'}{'{'}userId{'}'}{'}'}
+              Target: {companyDocPath || (activeCompanyId === 'mnts' ? 'companies/mnts' : 'companies/sjem')}
+              Verify rules allow write to companies/{activeCompanyId} for authorized owners.
             </div>
           )}
         </div>
@@ -354,7 +429,19 @@ export const SettingsPage: React.FC = () => {
               placeholder="e.g. SJEM"
               className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono uppercase focus:ring-1 focus:ring-amber-500 outline-none"
             />
-            <span className="text-[10px] text-neutral-400">Generates: {form.invoicePrefix || 'SJEM'}/26-27/001</span>
+            <span className="text-[10px] text-neutral-400">Generates: {form.invoicePrefix || activeCompany.shortName}/26-27/001</span>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-neutral-700 mb-1">Quotation Number Prefix</label>
+            <input
+              type="text"
+              value={form.quotationPrefix ?? ''}
+              onChange={(e) => handleChange('quotationPrefix', e.target.value.toUpperCase())}
+              placeholder="e.g. SJEM"
+              className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono uppercase focus:ring-1 focus:ring-amber-500 outline-none"
+            />
+            <span className="text-[10px] text-neutral-400">Generates: {form.quotationPrefix || activeCompany.shortName}/QTN/26-27/001</span>
           </div>
 
           <div>

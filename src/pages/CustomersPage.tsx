@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { createDocumentId } from '../utils/createDocumentId';
 import { auth } from '../lib/firebase';
+import { appRoutes } from '../utils/routes';
 import { 
   Users, 
   Search, 
@@ -17,11 +18,12 @@ import {
   Edit, 
   Trash2, 
   X,
-  FileText
+  FileText,
+  Eye
 } from 'lucide-react';
 
 interface CustomersPageProps {
-  onNavigate: (tab: string, param?: string) => void;
+  onNavigate: (path: string) => void;
 }
 
 export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
@@ -219,6 +221,13 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
                     </div>
                     <div className="flex items-center gap-1">
                       <button
+                        onClick={() => onNavigate(appRoutes.customer(c.id))}
+                        className="p-1.5 text-neutral-400 hover:text-amber-700 rounded-lg hover:bg-neutral-50"
+                        title="View Customer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={() => openEditModal(c)}
                         className="p-1.5 text-neutral-400 hover:text-amber-700 rounded-lg hover:bg-neutral-50"
                         title="Edit Client"
@@ -267,7 +276,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
                     <span className="font-mono font-bold text-amber-700">₹{totalBilled.toLocaleString('en-IN')}</span>
                   </div>
                   <button
-                    onClick={() => onNavigate('new-invoice')}
+                    onClick={() => onNavigate(appRoutes.newInvoice)}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 hover:text-amber-800 cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />

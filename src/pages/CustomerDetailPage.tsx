@@ -3,11 +3,12 @@ import { useBilling } from '../contexts/BillingContext';
 import { formatCurrency } from '../utils/currency';
 import { formatDate } from '../utils/date';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { appRoutes } from '../utils/routes';
 import { ArrowLeft, Building, MapPin, Phone, Mail, FileText, PlusCircle } from 'lucide-react';
 
 interface CustomerDetailPageProps {
   customerId: string;
-  onNavigate: (tab: string, param?: string) => void;
+  onNavigate: (path: string) => void;
 }
 
 export const CustomerDetailPage: React.FC<CustomerDetailPageProps> = ({ customerId, onNavigate }) => {
@@ -19,7 +20,7 @@ export const CustomerDetailPage: React.FC<CustomerDetailPageProps> = ({ customer
       <div className="text-center py-16 space-y-3">
         <p className="text-sm font-semibold text-neutral-600">Client not found.</p>
         <button
-          onClick={() => onNavigate('customers')}
+          onClick={() => onNavigate(appRoutes.customers)}
           className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -39,7 +40,7 @@ export const CustomerDetailPage: React.FC<CustomerDetailPageProps> = ({ customer
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => onNavigate('customers')}
+            onClick={() => onNavigate(appRoutes.customers)}
             className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -55,7 +56,7 @@ export const CustomerDetailPage: React.FC<CustomerDetailPageProps> = ({ customer
         </div>
 
         <button
-          onClick={() => onNavigate('new-invoice')}
+          onClick={() => onNavigate(appRoutes.newInvoice)}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
         >
           <PlusCircle className="w-4 h-4" />
@@ -118,7 +119,7 @@ export const CustomerDetailPage: React.FC<CustomerDetailPageProps> = ({ customer
                     <td className="p-3.5 text-right font-mono font-bold text-amber-700">{formatCurrency(inv.grandTotal)}</td>
                     <td className="p-3.5 text-center">
                       <button
-                        onClick={() => onNavigate('invoice-detail', inv.id)}
+                        onClick={() => onNavigate(appRoutes.invoice(inv.id))}
                         className="text-amber-600 hover:text-amber-800 font-semibold"
                       >
                         View / Print

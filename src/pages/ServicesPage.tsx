@@ -19,11 +19,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 
-interface ServicesPageProps {
-  onNavigate?: (tab: string, param?: string) => void;
-}
-
-export const ServicesPage: React.FC<ServicesPageProps> = () => {
+export const ServicesPage: React.FC = () => {
   const { services, companyDetails, isLoading, addService, updateService, deleteService } = useBilling();
   const { showToast } = useToast();
 

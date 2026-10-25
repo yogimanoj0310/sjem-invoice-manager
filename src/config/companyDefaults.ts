@@ -44,6 +44,7 @@ export const defaultCompanyDetails: CompanyDetails = {
 
   // Configurable Invoice Settings
   invoicePrefix: DEFAULT_INVOICE_PREFIX,
+  quotationPrefix: 'SJEM',
   defaultDueDays: DEFAULT_DUE_DAYS,
   defaultGstRate: DEFAULT_GST_RATE,
   defaultHsnSac: DEFAULT_HSN_SAC,
@@ -53,3 +54,71 @@ export const defaultCompanyDetails: CompanyDetails = {
   defaultNotes: DEFAULT_INVOICE_NOTES,
   invoiceFooter: DEFAULT_INVOICE_FOOTER,
 };
+
+export const defaultSjemCompany: CompanyDetails & { id: string; shortName: string; isActive: boolean } = {
+  ...defaultCompanyDetails,
+  id: 'sjem',
+  shortName: 'SJEM',
+  isActive: true,
+};
+
+export const defaultMntsCompany: CompanyDetails & { id: string; shortName: string; isActive: boolean } = {
+  id: 'mnts',
+  shortName: 'MNTS',
+  name: 'M N TRADING AND SERVICES',
+  tagline: 'Trading, Heavy Equipment & Industrial Services',
+  proprietor: '',
+  gstin: '',
+  pan: '',
+  phone: '',
+  alternatePhone: '',
+  email: '',
+  address: '',
+  city: '',
+  state: '',
+  stateCode: '',
+  pincode: '',
+  bankName: '',
+  accountNumber: '',
+  ifscCode: '',
+  branch: '',
+  upiId: '',
+  invoicePrefix: 'MNTS',
+  quotationPrefix: 'MNTS',
+  defaultDueDays: 15,
+  defaultGstRate: 18,
+  defaultHsnSac: '9973',
+  defaultPlaceOfSupply: '',
+  defaultPlaceOfSupplyCode: '',
+  termsAndConditions: '',
+  defaultNotes: '',
+  invoiceFooter: '',
+  isActive: true,
+};
+
+/**
+ * Validates if the legal and banking profile for a company is complete enough
+ * to issue official GST tax invoices and quotations.
+ */
+export function isCompanySetupComplete(company?: Partial<CompanyDetails> | null): boolean {
+  if (!company) return false;
+  const nameValid = typeof company.name === 'string' && company.name.trim().length > 0;
+  const gstinValid = typeof company.gstin === 'string' && company.gstin.trim().length >= 15;
+  const panValid = typeof company.pan === 'string' && company.pan.trim().length >= 10;
+  const addressValid = typeof company.address === 'string' && company.address.trim().length > 0;
+  const stateCodeValid = typeof company.stateCode === 'string' && company.stateCode.trim().length > 0;
+  const bankValid = typeof company.bankName === 'string' && company.bankName.trim().length > 0;
+  const accountValid = typeof company.accountNumber === 'string' && company.accountNumber.trim().length > 0;
+  const ifscValid = typeof company.ifscCode === 'string' && company.ifscCode.trim().length > 0;
+
+  return (
+    nameValid &&
+    gstinValid &&
+    panValid &&
+    addressValid &&
+    stateCodeValid &&
+    bankValid &&
+    accountValid &&
+    ifscValid
+  );
+}

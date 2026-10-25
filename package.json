@@ -1,4 +1,4 @@
-{
+  {
   "name": "react-example",
   "private": true,
   "version": "0.0.0",
@@ -7,7 +7,15 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "lint": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:rules": "node scripts/testQuotationRules.mjs",
+    "test:multicompany-rules": "node scripts/testMultiCompanyRules.mjs",
+    "test:dashboard": "npx tsx scripts/testDashboardQuotations.tsx",
+    "test:phase2": "npx tsx scripts/testPhase2TypesAndMigration.ts",
+    "test:phase4": "npx tsx scripts/testPhase4MultiCompany.ts",
+    "migration:dry-run": "npx tsx scripts/dryRunMigration.ts",
+    "bootstrap:dry-run": "npx tsx scripts/bootstrapAndMigrate.ts",
+    "test:rollback": "npx tsx scripts/testRollbackProcedure.ts"
   },
   "dependencies": {
     "@google/genai": "^2.21.0",
@@ -16,6 +24,7 @@
     "lucide-react": "^0.546.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.4",
     "recharts": "^3.10.1",
     "tailwind-merge": "^3.6.0"
   },

@@ -3,23 +3,37 @@ import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { Customer, InvoiceItem } from '../types';
 import { generateInvoiceNumber } from '../utils/invoiceNumber';
+import { formatCompanyInvoiceNumber, getFallbackNextSequence } from '../utils/companyNumbering';
 import { getTodayDateString } from '../utils/date';
 import { calculateInvoiceTotals, calculateItemGst } from '../utils/gstCalculator';
 import { numberToWords } from '../utils/numberToWords';
 import { createDocumentId } from '../utils/createDocumentId';
 import { auth } from '../lib/firebase';
+import { appRoutes } from '../utils/routes';
 import { CustomerSelector } from '../components/CustomerSelector';
 import { InvoiceItemTable } from '../components/InvoiceItemTable';
 import { InvoiceTotals } from '../components/InvoiceTotals';
-import { ArrowLeft, Save, FileCheck, MapPin, Truck, Hash } from 'lucide-react';
+import { ArrowLeft, Save, FileCheck, MapPin, Truck, Hash, AlertTriangle } from 'lucide-react';
 
 interface NewInvoicePageProps {
-  onNavigate: (tab: string, param?: string) => void;
+  onNavigate: (path: string) => void;
   invoiceId?: string;
 }
 
 export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invoiceId }) => {
-  const { invoices, customers, companyDetails, addInvoice, updateInvoice, getInvoiceById, getCustomerById } = useBilling();
+  const {
+    invoices,
+    customers,
+    companyDetails,
+    addInvoice,
+    updateInvoice,
+    getInvoiceById,
+    getCustomerById,
+    activeCompanyId,
+    activeCompany,
+    isCompanySetupComplete,
+    allocateDocumentNumber,
+  } = useBilling();
   const { showToast } = useToast();
   const existingInvoice = invoiceId ? getInvoiceById(invoiceId) : undefined;
   const isSavingRef = useRef(false);
@@ -33,8 +47,10 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
     setDirtyFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
 
+  const defaultPrefix = companyDetails.invoicePrefix || (activeCompanyId === 'mnts' ? 'MNTS' : 'SJEM');
   const [invoiceNumber, setInvoiceNumber] = useState(() =>
-    existingInvoice?.invoiceNumber ?? generateInvoiceNumber(invoices.length, companyDetails.invoicePrefix)
+    existingInvoice?.invoiceNumber ??
+    formatCompanyInvoiceNumber(defaultPrefix, getFallbackNextSequence(invoices, activeCompanyId, 'invoice'))
   );
   const [invoiceDate, setInvoiceDate] = useState(() => existingInvoice?.invoiceDate ?? getTodayDateString());
 
@@ -108,7 +124,8 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
   useEffect(() => {
     if (invoiceId) return;
     if (!dirtyFields.invoiceNumber) {
-      setInvoiceNumber(generateInvoiceNumber(invoices.length, companyDetails.invoicePrefix));
+      const pfx = companyDetails.invoicePrefix || (activeCompanyId === 'mnts' ? 'MNTS' : 'SJEM');
+      setInvoiceNumber(formatCompanyInvoiceNumber(pfx, getFallbackNextSequence(invoices, activeCompanyId, 'invoice')));
     }
 
     if (!dirtyFields.dueDate) {
@@ -187,6 +204,12 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
     if (isSavingRef.current) return;
     isSavingRef.current = true;
     setIsSaving(true);
+    if (!invoiceId && activeCompanyId === 'mnts' && !isCompanySetupComplete(companyDetails)) {
+      showToast('Cannot issue invoice: M N TRADING AND SERVICES setup is incomplete. Enter GSTIN & bank details in Settings first.', 'error');
+      isSavingRef.current = false;
+      setIsSaving(false);
+      return;
+    }
     if (!selectedCustomer) {
       showToast('Please select or create a customer first', 'error');
       isSavingRef.current = false;
@@ -202,8 +225,16 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
 
     try {
       const words = numberToWords(totals.grandTotal);
+      let assignedInvoiceNumber = existingInvoice?.invoiceNumber || invoiceNumber;
+      if (!existingInvoice && !dirtyFields.invoiceNumber) {
+        try {
+          assignedInvoiceNumber = await allocateDocumentNumber('invoice', activeCompanyId);
+        } catch {
+          assignedInvoiceNumber = invoiceNumber;
+        }
+      }
       const invoiceData = {
-        invoiceNumber: existingInvoice?.invoiceNumber || invoiceNumber,
+        invoiceNumber: assignedInvoiceNumber,
         invoiceDate,
         dueDate: dueDate || undefined,
         customerId: selectedCustomer.id,
@@ -232,12 +263,12 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
         if (!existingInvoice) throw new Error('Invoice is not available for editing');
         await updateInvoice(invoiceId, invoiceData);
         showToast('Invoice updated successfully', 'success');
-        onNavigate('invoice-detail', invoiceId);
+        onNavigate(appRoutes.invoice(invoiceId));
       } else {
         const operationId = createOperationIdRef.current!;
         const newInvoiceId = await addInvoice(invoiceData, operationId);
         showToast('Tax invoice created successfully!', 'success');
-        onNavigate('invoice-detail', newInvoiceId);
+        onNavigate(appRoutes.invoice(newInvoiceId));
       }
     } catch (err: any) {
       if (!invoiceId) console.error('Failed to create invoice:', err);
@@ -252,7 +283,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
     return (
       <div className="text-center py-16 space-y-4">
         <p className="text-sm font-semibold text-neutral-600">Invoice not found.</p>
-        <button type="button" onClick={() => onNavigate('invoices')} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">
+        <button type="button" onClick={() => onNavigate(appRoutes.invoices)} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">
           Back to Invoices
         </button>
       </div>
@@ -267,12 +298,18 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
           <button
             type="button"
             disabled={isSaving}
-            onClick={() => onNavigate('invoices')}
+            onClick={() => onNavigate(appRoutes.invoices)}
             className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                {activeCompany.shortName}
+              </span>
+              <span className="text-xs font-semibold text-neutral-500">{activeCompany.name}</span>
+            </div>
             <h1 className="text-xl md:text-2xl font-black text-neutral-900 tracking-tight">
               {invoiceId ? 'Edit Tax Invoice' : 'Create GST Tax Invoice'}
             </h1>
@@ -284,13 +321,28 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
 
         <button
           type="submit"
-            disabled={isSaving}
+          disabled={isSaving}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs shadow-amber-600/20 transition-all cursor-pointer"
         >
           <Save className="w-4 h-4" />
           <span>{isSaving ? 'Saving changes...' : invoiceId ? 'Save Changes' : 'Save & View Invoice'}</span>
         </button>
       </div>
+
+      {/* Incomplete Setup Warning */}
+      {!isCompanySetupComplete(companyDetails) && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="text-xs text-amber-950">
+            <h4 className="font-bold text-sm text-amber-900">
+              {activeCompany.name} — Setup Incomplete
+            </h4>
+            <p className="mt-0.5 text-neutral-700">
+              Official tax invoices require valid GSTIN, PAN, and registered bank details. Please configure Company & Bank Settings before creating invoices.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Invoice Meta Grid */}
       <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -494,7 +546,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
         <button
           type="button"
           disabled={isSaving}
-          onClick={() => onNavigate('invoices')}
+          onClick={() => onNavigate(appRoutes.invoices)}
           className="px-5 py-2.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-200 rounded-xl transition-colors cursor-pointer"
         >
           Cancel

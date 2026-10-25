@@ -9,24 +9,62 @@ import {
   getDocs,
   deleteDoc, 
   query, 
-  where 
+  where,
+  runTransaction,
 } from 'firebase/firestore';
 import { db, getFirebaseDiagnostics, auth } from '../lib/firebase';
 import { useAuth } from './AuthContext';
-import { Invoice, Customer, ServiceItem, CompanyDetails } from '../types';
-import { defaultCompanyDetails } from '../config/companyDefaults';
+import { Invoice, Customer, ServiceItem, CompanyDetails, Quotation, NewQuotationData, Company } from '../types';
+import {
+  defaultCompanyDetails,
+  defaultSjemCompany,
+  defaultMntsCompany,
+  isCompanySetupComplete,
+} from '../config/companyDefaults';
+import { getTodayDateString } from '../utils/date';
+import { numberToWords } from '../utils/numberToWords';
+import { sanitizeFirestoreData } from '../utils/sanitizeFirestoreData';
+import { canTransitionQuotationStatus } from '../utils/quotationStatus';
+import {
+  QuotationRuleValidationError,
+  validateQuotationCreatePayload,
+  filterCompanySnapshot,
+  filterQuotationCustomer,
+  filterQuotationItem,
+} from '../utils/quotationCreateRuleValidation';
+import {
+  formatCompanyInvoiceNumber,
+  formatCompanyQuotationNumber,
+  getFallbackNextSequence,
+} from '../utils/companyNumbering';
+import { getFinancialYearString } from '../utils/invoiceNumber';
 
-interface BillingContextType {
+export interface BillingContextType {
+  activeCompanyId: string;
+  activeCompany: Company;
+  availableCompanies: Company[];
+  switchCompany: (companyId: string) => void;
+  isCompanySetupComplete: (company?: Partial<CompanyDetails> | null) => boolean;
+  allocateDocumentNumber: (docType: 'invoice' | 'quotation', targetCompanyId?: string) => Promise<string>;
   invoices: Invoice[];
+  quotations: Quotation[];
   customers: Customer[];
   services: ServiceItem[];
   companyDetails: CompanyDetails;
+  companyDocPath: string | null;
   isLoading: boolean;
+  isInvoicesLoading: boolean;
   isSettingsLoading: boolean;
+  isQuotationsLoading: boolean;
+  quotationsError: string | null;
   settingsError: string | null;
   addInvoice: (invoice: Omit<Invoice, 'id'>, operationId: string) => Promise<string>;
   updateInvoice: (id: string, data: Partial<Invoice>) => Promise<void>;
   deleteInvoice: (id: string) => Promise<void>;
+  addQuotation: (quotation: NewQuotationData, operationId: string) => Promise<string>;
+  updateQuotation: (id: string, data: Partial<Quotation>) => Promise<void>;
+  deleteQuotation: (id: string) => Promise<void>;
+  convertQuotationToInvoice: (id: string, operationId: string, invoiceNumber: string) => Promise<Invoice>;
   addCustomer: (customer: Omit<Customer, 'id'>, operationId: string) => Promise<string>;
   updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
@@ -49,14 +87,27 @@ interface BillingContextType {
   getServiceById: (id: string) => ServiceItem | undefined;
 }
 
-const BillingContext = createContext<BillingContextType | undefined>(undefined);
+export const BillingContext = createContext<BillingContextType | undefined>(undefined);
 
 export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
+  const [activeCompanyId, setActiveCompanyId] = useState<string>(() => {
+    try {
+      const stored = localStorage.getItem('sjem_active_company_id');
+      if (stored === 'mnts' || stored === 'sjem') return stored;
+    } catch {
+      // ignore
+    }
+    return 'sjem';
+  });
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [isInvoicesLoading, setIsInvoicesLoading] = useState<boolean>(true);
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [isQuotationsLoading, setIsQuotationsLoading] = useState<boolean>(true);
+  const [quotationsError, setQuotationsError] = useState<string | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [companyDetails, setCompanyDetails] = useState<CompanyDetails>(defaultCompanyDetails);
+  const [companyDetails, setCompanyDetails] = useState<CompanyDetails>(defaultSjemCompany);
   const [companyDocPath, setCompanyDocPath] = useState<string | null>(null);
   const [settingsDiagnostic, setSettingsDiagnostic] = useState<
     BillingContextType['settingsDiagnostic']
@@ -68,192 +119,61 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const invoiceCreateCompleted = useRef(new Set<string>());
   const customerCreateInFlight = useRef(new Map<string, Promise<string>>());
   const customerCreateCompleted = useRef(new Set<string>());
+  const quotationCreateInFlight = useRef(new Map<string, Promise<string>>());
+  const quotationCreateCompleted = useRef(new Set<string>());
+  const quotationCreateInvocationCounts = useRef(new Map<string, number>());
+  const quotationConversionInFlight = useRef(new Map<string, Promise<Invoice>>());
+  const quotationConversionCompleted = useRef(new Map<string, Invoice>());
+  const quotationConversionInvocationCounts = useRef(new Map<string, number>());
   const isLoading = isSettingsLoading || isServicesLoading;
 
-  // Firestore synchronization
+  // Safe company switcher with immediate state and listener cleanup
+  const switchCompany = (companyId: string) => {
+    const normalized = (companyId || 'sjem').toLowerCase().trim();
+    if (normalized === activeCompanyId) return;
+
+    try {
+      localStorage.setItem('sjem_active_company_id', normalized);
+    } catch {
+      // ignore
+    }
+
+    // Immediately clear company-specific records to prevent cross-company data leakage
+    setInvoices([]);
+    setQuotations([]);
+    setIsInvoicesLoading(true);
+    setIsQuotationsLoading(true);
+    setQuotationsError(null);
+    setIsSettingsLoading(true);
+    setCompanyDocPath(null);
+    setCompanyDetails(normalized === 'mnts' ? defaultMntsCompany : defaultSjemCompany);
+    setActiveCompanyId(normalized);
+  };
+
+  const availableCompanies: Company[] = [
+    {
+      ...defaultSjemCompany,
+      ...(activeCompanyId === 'sjem' ? companyDetails : {}),
+      id: 'sjem',
+      shortName: 'SJEM',
+    },
+    {
+      ...defaultMntsCompany,
+      ...(activeCompanyId === 'mnts' ? companyDetails : {}),
+      id: 'mnts',
+      shortName: 'MNTS',
+    },
+  ];
+
+  const activeCompany: Company =
+    availableCompanies.find((c) => c.id === activeCompanyId) || availableCompanies[0];
+
+  // Shared Data Listeners: Customers & Services remain shared across companies
   useEffect(() => {
     if (!user) {
-      setIsSettingsLoading(false);
       setIsServicesLoading(false);
       return;
     }
-
-    const uid = user.uid;
-    const diag = getFirebaseDiagnostics();
-    console.log('[Settings Debug] subscribing as auth user ' + uid, diag);
-
-    // Track active unsubscribes for dynamic doc listeners
-    let unsubCompanyProfile: (() => void) | null = null;
-    let unsubSettings: (() => void) | null = null;
-
-    // Helper to switch to listening to a companyProfiles/{id} doc
-    const listenToCompanyProfile = (profileId: string) => {
-      if (unsubCompanyProfile) unsubCompanyProfile();
-      const profileRef = doc(db, 'companyProfiles', profileId);
-      console.log('[Settings Debug] attempting to subscribe to companyProfiles/' + profileId, {
-        projectId: diag.projectId,
-        firestoreDatabaseId: diag.firestoreDatabaseId,
-        authUid: user.uid,
-        collection: 'companyProfiles',
-        documentId: profileId,
-        documentPath: `companyProfiles/${profileId}`,
-      });
-      unsubCompanyProfile = onSnapshot(
-        profileRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data() as Partial<CompanyDetails>;
-            console.log('[Settings Debug] companyProfiles onSnapshot received data:', profileId, JSON.stringify(data));
-            const merged: CompanyDetails = { ...defaultCompanyDetails };
-            for (const key of Object.keys(data) as Array<keyof CompanyDetails>) {
-              const val = data[key];
-              if (val !== undefined) (merged as any)[key] = val;
-            }
-            setCompanyDetails(merged);
-            setCompanyDocPath(`companyProfiles/${profileId}`);
-          }
-          setIsSettingsLoading(false);
-        },
-        (err) => {
-          console.error('[Settings Debug] companyProfiles onSnapshot error:', err);
-          console.error('[SETTINGS DIAGNOSTIC]', {
-            projectId: diag.projectId,
-            firestoreDatabaseId: diag.firestoreDatabaseId,
-            authUid: user.uid,
-            collection: 'companyProfiles',
-            documentId: profileId,
-            documentPath: `companyProfiles/${profileId}`,
-            readErrorCode: err?.code || null,
-            readErrorMessage: err?.message || String(err),
-          });
-          setSettingsError(err?.message || 'Failed to read companyProfiles from Firestore');
-          setIsSettingsLoading(false);
-        }
-      );
-    };
-
-    // Load Company Settings — prefer existing companyProfiles/* (authoritative) and only
-    // subscribe to settings/{uid} when no companyProfiles document exists.
-    (async () => {
-      try {
-        const profilesSnapshot = await getDocs(collection(db, 'companyProfiles'));
-      if (!profilesSnapshot.empty) {
-        const first = profilesSnapshot.docs[0];
-        console.log('[Settings Debug] Found existing companyProfiles doc, using it:', first.id);
-        setSettingsDiagnostic({
-          projectId: diag.projectId,
-          firestoreDatabaseId: diag.firestoreDatabaseId,
-          authUid: user.uid,
-          collection: 'companyProfiles',
-          documentId: first.id,
-          documentPath: `companyProfiles/${first.id}`,
-          readErrorCode: null,
-          readErrorMessage: null,
-        });
-        listenToCompanyProfile(first.id);
-      } else {
-        console.log('[Settings Debug] No companyProfiles found — falling back to settings/' + uid);
-        const settingsRef = doc(db, 'settings', uid);
-        setCompanyDocPath(`settings/${uid}`);
-        unsubSettings = onSnapshot(
-          settingsRef,
-          (snapshot) => {
-            if (snapshot.exists()) {
-              const firestoreData = snapshot.data() as Partial<CompanyDetails>;
-              console.log('[Settings Debug] settings onSnapshot received data:', JSON.stringify(firestoreData));
-              const merged: CompanyDetails = { ...defaultCompanyDetails };
-              for (const key of Object.keys(firestoreData) as Array<keyof CompanyDetails>) {
-                const val = firestoreData[key];
-                if (val !== undefined) (merged as any)[key] = val;
-              }
-              setCompanyDetails(merged);
-              setCompanyDocPath(`settings/${uid}`);
-              setSettingsDiagnostic({
-                projectId: diag.projectId,
-                firestoreDatabaseId: diag.firestoreDatabaseId,
-                authUid: user.uid,
-                collection: 'settings',
-                documentId: uid,
-                documentPath: `settings/${uid}`,
-                readErrorCode: null,
-                readErrorMessage: null,
-              });
-            } else {
-              console.log('[Settings Debug] settings doc missing at settings/' + uid + ' — using defaults');
-              setCompanyDetails(defaultCompanyDetails);
-              setCompanyDocPath(null);
-              setIsSettingsLoading(false);
-            }
-          },
-          (err) => {
-            console.error('[Settings Debug] settings onSnapshot error:', err);
-            console.error('[SETTINGS DIAGNOSTIC]', {
-              projectId: diag.projectId,
-              firestoreDatabaseId: diag.firestoreDatabaseId,
-              authUid: user.uid,
-              collection: 'settings',
-              documentId: uid,
-              documentPath: `settings/${uid}`,
-              readErrorCode: err?.code || null,
-              readErrorMessage: err?.message || String(err),
-            });
-            setSettingsDiagnostic({
-              projectId: diag.projectId,
-              firestoreDatabaseId: diag.firestoreDatabaseId,
-              authUid: user.uid,
-              collection: 'settings',
-              documentId: uid,
-              documentPath: `settings/${uid}`,
-              readErrorCode: err?.code || null,
-              readErrorMessage: err?.message || String(err),
-            });
-            setSettingsError(err?.message || 'Failed to read settings from Firestore');
-            setIsSettingsLoading(false);
-          }
-        );
-        // unsubSettings will be closed over by the effect cleanup below
-      }
-      } catch (e: any) {
-        console.error('[Settings Debug] Error checking companyProfiles:', e);
-        console.error('[SETTINGS DIAGNOSTIC]', {
-          projectId: diag.projectId,
-          firestoreDatabaseId: diag.firestoreDatabaseId,
-          authUid: user.uid,
-          collection: 'companyProfiles',
-          documentId: null,
-          documentPath: 'companyProfiles',
-          readErrorCode: e?.code || null,
-          readErrorMessage: e?.message || String(e),
-        });
-        setCompanyDetails(defaultCompanyDetails);
-        setCompanyDocPath(null);
-        setSettingsDiagnostic({
-          projectId: diag.projectId,
-          firestoreDatabaseId: diag.firestoreDatabaseId,
-          authUid: user.uid,
-          collection: 'companyProfiles',
-          documentId: null,
-          documentPath: 'companyProfiles',
-          readErrorCode: e?.code || null,
-          readErrorMessage: e?.message || String(e),
-        });
-        setIsSettingsLoading(false);
-      }
-    })();
-
-    // Load Invoices (shared across authenticated users)
-    const invQuery = query(collection(db, 'invoices'));
-    const unsubInvoices = onSnapshot(
-      invQuery,
-      (snapshot) => {
-        const loadedInvoices: Invoice[] = [];
-        snapshot.forEach((doc) => {
-          loadedInvoices.push({ id: doc.id, ...(doc.data() as Omit<Invoice, 'id'>) });
-        });
-        setInvoices(loadedInvoices);
-      },
-      (err) => console.warn('Invoices sync error:', err)
-    );
 
     // Load Customers - shared across authenticated users
     const custQuery = query(collection(db, 'customers'));
@@ -269,7 +189,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       (err) => console.warn('Customers sync error:', err)
     );
 
-    // Load Services: shared across authenticated users
+    // Load Services - shared across authenticated users
     const srvQuery = query(collection(db, 'services'));
     const unsubServices = onSnapshot(
       srvQuery,
@@ -288,13 +208,290 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
 
     return () => {
-      if (typeof unsubSettings === 'function') unsubSettings();
-      if (unsubCompanyProfile) unsubCompanyProfile();
-      unsubInvoices();
       unsubCustomers();
       unsubServices();
     };
   }, [user]);
+
+  // Company-Scoped Listeners: Invoices, Quotations, and Company Profile
+  useEffect(() => {
+    if (!user) {
+      setIsSettingsLoading(false);
+      setIsInvoicesLoading(false);
+      setIsQuotationsLoading(false);
+      setQuotationsError(null);
+      return;
+    }
+
+    const uid = user.uid;
+    const diag = getFirebaseDiagnostics();
+    const currentTargetCompany = activeCompanyId;
+
+    // Track active unsubscribes for dynamic doc listeners
+    let unsubCompanyProfile: (() => void) | null = null;
+    let unsubCompanyDoc: (() => void) | null = null;
+    let unsubSettings: (() => void) | null = null;
+
+    const listenToCompanyProfile = (profileId: string) => {
+      if (unsubCompanyProfile) unsubCompanyProfile();
+      const profileRef = doc(db, 'companyProfiles', profileId);
+      unsubCompanyProfile = onSnapshot(
+        profileRef,
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data() as Partial<CompanyDetails>;
+            const fallback = currentTargetCompany === 'mnts' ? defaultMntsCompany : defaultSjemCompany;
+            const merged: CompanyDetails = { ...fallback };
+            for (const key of Object.keys(fallback) as Array<keyof CompanyDetails>) {
+              const val = data[key];
+              if (val !== undefined) (merged as any)[key] = val;
+            }
+            setCompanyDetails(merged);
+            setCompanyDocPath(`companyProfiles/${profileId}`);
+          }
+          setIsSettingsLoading(false);
+        },
+        (err) => {
+          console.error('[Settings Debug] companyProfiles onSnapshot error:', err);
+          setSettingsError(err?.message || 'Failed to read companyProfiles from Firestore');
+          setIsSettingsLoading(false);
+        }
+      );
+    };
+
+    const listenToCompanyDoc = (companyId: string) => {
+      if (unsubCompanyDoc) unsubCompanyDoc();
+      const compRef = doc(db, 'companies', companyId);
+      unsubCompanyDoc = onSnapshot(
+        compRef,
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data() as Partial<CompanyDetails>;
+            const fallback = companyId === 'mnts' ? defaultMntsCompany : defaultSjemCompany;
+            const merged: CompanyDetails = { ...fallback };
+            for (const key of Object.keys(fallback) as Array<keyof CompanyDetails>) {
+              const val = data[key];
+              if (val !== undefined) (merged as any)[key] = val;
+            }
+            setCompanyDetails(merged);
+            setCompanyDocPath(`companies/${companyId}`);
+          }
+          setIsSettingsLoading(false);
+        },
+        (err) => {
+          console.error('[Settings Debug] companies onSnapshot error:', err);
+          setIsSettingsLoading(false);
+        }
+      );
+    };
+
+    // Load Company Settings for active company
+    (async () => {
+      try {
+        if (currentTargetCompany === 'mnts') {
+          // 1. Check companies/mnts doc
+          try {
+            const mntsRef = doc(db, 'companies', 'mnts');
+            const mntsSnap = await getDoc(mntsRef);
+            if (mntsSnap.exists()) {
+              listenToCompanyDoc('mnts');
+              return;
+            }
+          } catch (compErr) {
+            console.warn('[Settings Debug] Error checking companies/mnts:', compErr);
+          }
+
+          // 2. Check companyProfiles/mnts doc
+          try {
+            const mntsProfileRef = doc(db, 'companyProfiles', 'mnts');
+            const mntsProfileSnap = await getDoc(mntsProfileRef);
+            if (mntsProfileSnap.exists()) {
+              listenToCompanyProfile('mnts');
+              return;
+            }
+          } catch (profErr) {
+            console.warn('[Settings Debug] Error checking companyProfiles/mnts:', profErr);
+          }
+
+          // 3. Fallback to default MNTS company
+          setCompanyDetails(defaultMntsCompany);
+          setCompanyDocPath('companies/mnts');
+          setSettingsDiagnostic({
+            projectId: diag.projectId,
+            firestoreDatabaseId: diag.firestoreDatabaseId,
+            authUid: user.uid,
+            collection: 'companies',
+            documentId: 'mnts',
+            documentPath: 'companies/mnts',
+            readErrorCode: null,
+            readErrorMessage: null,
+          });
+          setIsSettingsLoading(false);
+          return;
+        }
+
+        // Active company is SJEM
+        // 1. Check companies/sjem doc
+        try {
+          const sjemCompanyRef = doc(db, 'companies', 'sjem');
+          const sjemSnap = await getDoc(sjemCompanyRef);
+          if (sjemSnap.exists()) {
+            listenToCompanyDoc('sjem');
+            return;
+          }
+        } catch (sjemCompErr) {
+          console.warn('[Settings Debug] Error checking companies/sjem:', sjemCompErr);
+        }
+
+        // 2. Check authoritative companyProfiles collection for SJEM
+        try {
+          const profilesSnapshot = await getDocs(collection(db, 'companyProfiles'));
+          if (!profilesSnapshot.empty) {
+            const first = profilesSnapshot.docs[0];
+            setSettingsDiagnostic({
+              projectId: diag.projectId,
+              firestoreDatabaseId: diag.firestoreDatabaseId,
+              authUid: user.uid,
+              collection: 'companyProfiles',
+              documentId: first.id,
+              documentPath: `companyProfiles/${first.id}`,
+              readErrorCode: null,
+              readErrorMessage: null,
+            });
+            listenToCompanyProfile(first.id);
+            return;
+          }
+        } catch (profErr) {
+          console.warn('[Settings Debug] Error checking companyProfiles for SJEM:', profErr);
+        }
+
+        // 3. Fallback to legacy settings/{uid} for SJEM
+        const settingsRef = doc(db, 'settings', uid);
+        setCompanyDocPath(`settings/${uid}`);
+        unsubSettings = onSnapshot(
+          settingsRef,
+          (snapshot) => {
+            if (snapshot.exists()) {
+              const firestoreData = snapshot.data() as Partial<CompanyDetails>;
+              const merged: CompanyDetails = { ...defaultSjemCompany };
+              for (const key of Object.keys(defaultSjemCompany) as Array<keyof CompanyDetails>) {
+                const val = firestoreData[key];
+                if (val !== undefined) (merged as any)[key] = val;
+              }
+              setCompanyDetails(merged);
+              setCompanyDocPath(`settings/${uid}`);
+            } else {
+              setCompanyDetails(defaultSjemCompany);
+              setCompanyDocPath(null);
+              setIsSettingsLoading(false);
+            }
+          },
+          (err) => {
+            console.error('[Settings Debug] settings onSnapshot error:', err);
+            setSettingsError(err?.message || 'Failed to read settings from Firestore');
+            setIsSettingsLoading(false);
+          }
+        );
+      } catch (e: any) {
+        console.error('[Settings Debug] Error in company settings loader:', e);
+        setCompanyDetails(currentTargetCompany === 'mnts' ? defaultMntsCompany : defaultSjemCompany);
+        setCompanyDocPath(currentTargetCompany === 'mnts' ? 'companies/mnts' : 'companies/sjem');
+        setIsSettingsLoading(false);
+      }
+    })();
+
+    // Load Invoices scoped strictly to active companyId
+    const invQuery = query(
+      collection(db, 'invoices'),
+      where('companyId', '==', currentTargetCompany)
+    );
+    const unsubInvoices = onSnapshot(
+      invQuery,
+      (snapshot) => {
+        const loadedInvoices: Invoice[] = [];
+        snapshot.forEach((doc) => {
+          loadedInvoices.push({ id: doc.id, ...(doc.data() as Omit<Invoice, 'id'>) });
+        });
+
+        // For SJEM: safely merge unmigrated legacy invoice if not already returned by scoped query
+        if (currentTargetCompany === 'sjem') {
+          const legacyInvId = 'inv-mvm36scw-a5e3b008-26ca-425a-b93e-b50880df39a6';
+          if (!loadedInvoices.some((inv) => inv.id === legacyInvId)) {
+            getDoc(doc(db, 'invoices', legacyInvId)).then((snap) => {
+              if (snap.exists()) {
+                const data = snap.data() as Invoice;
+                if (!data.companyId || data.companyId === 'sjem') {
+                  setInvoices((prev) => {
+                    if (prev.some((inv) => inv.id === legacyInvId)) return prev;
+                    return [...prev, { ...data, id: snap.id, companyId: 'sjem' }];
+                  });
+                }
+              }
+            }).catch(() => {});
+          }
+        }
+
+        setInvoices(loadedInvoices);
+        setIsInvoicesLoading(false);
+      },
+      (err) => {
+        console.warn('Invoices sync error:', err);
+        setIsInvoicesLoading(false);
+      }
+    );
+
+    // Load Quotations scoped strictly to active companyId and user
+    const quotationQuery = query(
+      collection(db, 'quotations'),
+      where('companyId', '==', currentTargetCompany),
+      where('userId', '==', uid)
+    );
+    const unsubQuotations = onSnapshot(
+      quotationQuery,
+      (snapshot) => {
+        const loadedQuotations: Quotation[] = [];
+        snapshot.forEach((quotationDoc) => {
+          loadedQuotations.push({ id: quotationDoc.id, ...(quotationDoc.data() as Omit<Quotation, 'id'>) });
+        });
+
+        // For SJEM: safely merge unmigrated legacy quotation if not already returned by scoped query
+        if (currentTargetCompany === 'sjem') {
+          const legacyQtnId = 'qtn-mvm6ocu7-5811cb56-af5b-4f0d-9370-c54651585d1f';
+          if (!loadedQuotations.some((q) => q.id === legacyQtnId)) {
+            getDoc(doc(db, 'quotations', legacyQtnId)).then((snap) => {
+              if (snap.exists()) {
+                const data = snap.data() as Quotation;
+                if (!data.companyId || data.companyId === 'sjem') {
+                  setQuotations((prev) => {
+                    if (prev.some((q) => q.id === legacyQtnId)) return prev;
+                    return [...prev, { ...data, id: snap.id, companyId: 'sjem' }];
+                  });
+                }
+              }
+            }).catch(() => {});
+          }
+        }
+
+        setQuotations(loadedQuotations);
+        setQuotationsError(null);
+        setIsQuotationsLoading(false);
+      },
+      (err) => {
+        console.warn('Quotations sync error:', err);
+        setQuotationsError('Unable to load quotations. Please try again.');
+        setIsQuotationsLoading(false);
+      }
+    );
+
+    return () => {
+      if (typeof unsubSettings === 'function') unsubSettings();
+      if (unsubCompanyProfile) unsubCompanyProfile();
+      if (unsubCompanyDoc) unsubCompanyDoc();
+      unsubInvoices();
+      unsubQuotations();
+    };
+  }, [user, activeCompanyId]);
+
 
   // Actions
     const addInvoice = async (invoiceData: Omit<Invoice, 'id'>, operationId: string): Promise<string> => {
@@ -308,6 +505,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const newInvoice: Invoice = {
           ...invoiceData,
           id,
+          companyId: invoiceData.companyId || activeCompanyId,
+          companySnapshot: invoiceData.companySnapshot || filterCompanySnapshot(companyDetails),
           // Keep existing userId metadata but do not use it for scoping shared data.
           userId: user.uid,
           createdAt: new Date().toISOString(),
@@ -400,6 +599,339 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch (err: any) {
       console.error('Failed to delete invoice from Firestore:', err?.code || '', err?.message || String(err));
       throw err;
+    }
+  };
+
+  const addQuotation = async (quotationData: NewQuotationData, operationId: string): Promise<string> => {
+    if (!user) throw new Error('Authentication required');
+    const invocationCount = (quotationCreateInvocationCounts.current.get(operationId) || 0) + 1;
+    quotationCreateInvocationCounts.current.set(operationId, invocationCount);
+    if (import.meta.env.DEV) {
+      console.log('[Quotation Create]', {
+        collection: 'quotations',
+        contextInvocationCount: invocationCount,
+        inFlight: quotationCreateInFlight.current.has(operationId),
+        alreadyCompleted: quotationCreateCompleted.current.has(operationId),
+      });
+    }
+    if (quotationCreateCompleted.current.has(operationId)) return operationId;
+    const pendingOperation = quotationCreateInFlight.current.get(operationId);
+    if (pendingOperation) return pendingOperation;
+
+    const sanitizedCustomer = filterQuotationCustomer(quotationData.customer);
+    const sanitizedCompanySnapshot = filterCompanySnapshot(
+      quotationData.companySnapshot || companyDetails
+    );
+    const sanitizedItems = Array.isArray(quotationData.items)
+      ? quotationData.items.map((item) => filterQuotationItem(item))
+      : quotationData.items;
+
+    const newQuotation: Quotation = {
+      ...quotationData,
+      companyId: quotationData.companyId || activeCompanyId,
+      customer: sanitizedCustomer,
+      companySnapshot: sanitizedCompanySnapshot,
+      items: sanitizedItems,
+      id: operationId,
+      userId: user.uid,
+      createdBy: user.uid,
+      updatedBy: user.uid,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const documentPath = `quotations/${operationId}`;
+
+    const writeOperation = (async () => {
+      try {
+        const sanitizedQuotation = sanitizeFirestoreData(newQuotation);
+        if (import.meta.env.DEV) {
+          const authenticatedUid = auth?.currentUser?.uid ?? null;
+          const failedConditions = validateQuotationCreatePayload(
+            sanitizedQuotation,
+            operationId,
+            authenticatedUid,
+          );
+          const customerPayload = sanitizedQuotation.customer;
+          const companySnapshotPayload = sanitizedQuotation.companySnapshot;
+          const itemsPayload = sanitizedQuotation.items;
+          console.info('[Quotation Create] Firestore rule preflight', {
+            documentPath: 'quotations/{quotationId}',
+            payloadFieldCount: Object.keys(sanitizedQuotation).length,
+            customerFieldCount: customerPayload && typeof customerPayload === 'object'
+              ? Object.keys(customerPayload).length
+              : 0,
+            companySnapshotFieldCount: companySnapshotPayload && typeof companySnapshotPayload === 'object'
+              ? Object.keys(companySnapshotPayload).length
+              : 0,
+            itemCount: Array.isArray(itemsPayload) ? itemsPayload.length : null,
+            ownershipMatches: {
+              userId: authenticatedUid !== null && sanitizedQuotation.userId === authenticatedUid,
+              createdBy: authenticatedUid !== null && sanitizedQuotation.createdBy === authenticatedUid,
+              updatedBy: authenticatedUid !== null && sanitizedQuotation.updatedBy === authenticatedUid,
+            },
+            passed: failedConditions.length === 0,
+            failedConditions,
+          });
+          if (failedConditions.length > 0) {
+            throw new QuotationRuleValidationError(failedConditions);
+          }
+        }
+        if (import.meta.env.DEV) {
+          console.info('[Quotation Firestore WRITE]', {
+            collection: 'quotations',
+            documentPath: 'quotations/{quotationId}',
+          });
+        }
+        await setDoc(doc(db, 'quotations', operationId), sanitizedQuotation);
+        if (import.meta.env.DEV) console.log('[Quotation Success]', { operationId, documentPath });
+        setQuotations((prev) => (
+          prev.some((quotation) => quotation.id === operationId)
+            ? prev.map((quotation) => quotation.id === operationId ? newQuotation : quotation)
+            : [...prev, newQuotation]
+        ));
+        return operationId;
+      } catch (err: unknown) {
+        const firebaseError = err as { code?: string; message?: string };
+        if (import.meta.env.DEV) {
+          console.error('[Quotation Create] Firebase error code', firebaseError?.code || null);
+          console.error('[Quotation Create] Firebase error message', firebaseError?.message || String(err));
+        }
+        console.error('[Quotation Error]', {
+          operationId,
+          documentPath,
+          code: firebaseError?.code || null,
+          message: firebaseError?.message || String(err),
+        });
+        throw err;
+      }
+    })();
+
+    quotationCreateInFlight.current.set(operationId, writeOperation);
+    try {
+      const createdId = await writeOperation;
+      quotationCreateCompleted.current.add(operationId);
+      return createdId;
+    } finally {
+      quotationCreateInFlight.current.delete(operationId);
+    }
+  };
+
+  const updateQuotation = async (id: string, data: Partial<Quotation>): Promise<void> => {
+    if (!user) throw new Error('Authentication required');
+    const existingQuotation = quotations.find((quotation) => quotation.id === id);
+    if (existingQuotation?.status === 'CONVERTED') {
+      throw new Error('Converted quotations cannot be edited');
+    }
+    if (data.status && data.status !== 'CONVERTED' && existingQuotation &&
+      !canTransitionQuotationStatus(existingQuotation.status, data.status)) {
+      throw new Error(`Invalid quotation status transition: ${existingQuotation.status} -> ${data.status}`);
+    }
+    if (data.status === 'CONVERTED') {
+      throw new Error('Use the conversion transaction to mark a quotation as converted');
+    }
+    const {
+      id: _id,
+      userId: _userId,
+      createdBy: _createdBy,
+      createdAt: _createdAt,
+      quotationNumber: _quotationNumber,
+      ...editableData
+    } = data;
+    const sanitizedUpdateData: Partial<Quotation> = { ...editableData };
+    if (sanitizedUpdateData.customer) {
+      sanitizedUpdateData.customer = filterQuotationCustomer(sanitizedUpdateData.customer);
+    }
+    if (sanitizedUpdateData.companySnapshot) {
+      sanitizedUpdateData.companySnapshot = filterCompanySnapshot(sanitizedUpdateData.companySnapshot);
+    }
+    if (Array.isArray(sanitizedUpdateData.items)) {
+      sanitizedUpdateData.items = sanitizedUpdateData.items.map((item) => filterQuotationItem(item));
+    }
+    const sanitizedData = sanitizeFirestoreData({
+      ...sanitizedUpdateData,
+      updatedAt: new Date().toISOString(),
+      updatedBy: user.uid,
+    });
+
+    try {
+      await updateDoc(doc(db, 'quotations', id), sanitizedData);
+      setQuotations((prev) => prev.map((quotation) => (
+        quotation.id === id ? { ...quotation, ...sanitizedData } : quotation
+      )));
+    } catch (err: unknown) {
+      const firebaseError = err as { code?: string; message?: string };
+      console.error('Failed to update quotation:', firebaseError.code || '', firebaseError.message || String(err));
+      throw err;
+    }
+  };
+
+  const deleteQuotation = async (id: string): Promise<void> => {
+    if (!user) throw new Error('Authentication required');
+    try {
+      await deleteDoc(doc(db, 'quotations', id));
+      setQuotations((prev) => prev.filter((quotation) => quotation.id !== id));
+    } catch (err: unknown) {
+      const firebaseError = err as { code?: string; message?: string };
+      console.error('Failed to delete quotation:', firebaseError.code || '', firebaseError.message || String(err));
+      throw err;
+    }
+  };
+
+  const convertQuotationToInvoice = async (
+    quotationId: string,
+    operationId: string,
+    invoiceNumber: string
+  ): Promise<Invoice> => {
+    if (!user) throw new Error('Authentication required');
+    const invocationCount = (quotationConversionInvocationCounts.current.get(quotationId) || 0) + 1;
+    quotationConversionInvocationCounts.current.set(quotationId, invocationCount);
+    if (import.meta.env.DEV) {
+      console.log('[Quotation Convert]', {
+        quotationId,
+        operationId,
+        invoiceNumber,
+        timestamp: new Date().toISOString(),
+        invocationCount,
+        inFlight: quotationConversionInFlight.current.has(quotationId),
+        alreadyCompleted: quotationConversionCompleted.current.has(quotationId),
+      });
+    }
+    const completedConversion = quotationConversionCompleted.current.get(quotationId);
+    if (completedConversion) return completedConversion;
+    const pendingConversion = quotationConversionInFlight.current.get(quotationId);
+    if (pendingConversion) return pendingConversion;
+
+    const conversionOperation = (async () => {
+      const quotationRef = doc(db, 'quotations', quotationId);
+      const invoiceRef = doc(db, 'invoices', operationId);
+      const convertedAt = new Date().toISOString();
+
+      if (import.meta.env.DEV) {
+        console.log('[Quotation Firestore WRITE]', {
+          operationId,
+          quotationPath: `quotations/${quotationId}`,
+          invoicePath: `invoices/${operationId}`,
+          invoiceNumber,
+        });
+      }
+      try {
+      const invoice = await runTransaction(db, async (transaction) => {
+        const quotationSnapshot = await transaction.get(quotationRef);
+        if (!quotationSnapshot.exists()) throw new Error('Quotation not found');
+        const quotation = { id: quotationSnapshot.id, ...quotationSnapshot.data() } as Quotation;
+        if (quotation.userId !== user.uid) throw new Error('Not authorized to convert this quotation');
+
+        const existingConvertedInvoiceId = quotation.convertedToInvoiceId || quotation.convertedInvoiceId;
+        if (quotation.status === 'CONVERTED' || existingConvertedInvoiceId) {
+          if (!existingConvertedInvoiceId) throw new Error('Converted quotation is missing its invoice reference');
+          const existingInvoiceSnapshot = await transaction.get(doc(db, 'invoices', existingConvertedInvoiceId));
+          if (!existingInvoiceSnapshot.exists()) throw new Error('The converted invoice could not be found');
+          return { id: existingInvoiceSnapshot.id, ...existingInvoiceSnapshot.data() } as Invoice;
+        }
+
+        const invoiceSnapshot = await transaction.get(invoiceRef);
+        if (invoiceSnapshot.exists()) throw new Error('Invoice operation ID already exists');
+
+        const dueDays = companyDetails.defaultDueDays ?? 15;
+        const dueDateValue = new Date();
+        dueDateValue.setDate(dueDateValue.getDate() + dueDays);
+        const dueDate = dueDays
+          ? `${dueDateValue.getFullYear()}-${String(dueDateValue.getMonth() + 1).padStart(2, '0')}-${String(dueDateValue.getDate()).padStart(2, '0')}`
+          : undefined;
+        const taxableAmount = quotation.totalTaxableAmount;
+        const createdCompanySnapshot = quotation.companySnapshot || filterCompanySnapshot(companyDetails);
+        const createdInvoice: Invoice = {
+          id: operationId,
+          userId: user.uid,
+          companyId: quotation.companyId || activeCompanyId,
+          companySnapshot: createdCompanySnapshot,
+          sourceQuotationId: quotation.id,
+          invoiceNumber,
+          invoiceDate: getTodayDateString(),
+          dueDate,
+          customerId: quotation.customerId,
+          customer: quotation.customer,
+          placeOfSupply: quotation.placeOfSupply,
+          placeOfSupplyCode: quotation.placeOfSupplyCode,
+          isInterState: quotation.placeOfSupplyCode !== (createdCompanySnapshot?.stateCode || companyDetails.stateCode),
+          vehicleNumber: quotation.vehicleNumber,
+          siteLocation: quotation.siteLocation,
+          workOrderNumber: quotation.workOrderNumber,
+          items: quotation.items,
+          taxableAmount,
+          cgstAmount: quotation.cgst,
+          sgstAmount: quotation.sgst,
+          igstAmount: quotation.igst,
+          totalGstAmount: quotation.totalGst,
+          roundOff: quotation.roundOff,
+          grandTotal: quotation.grandTotal,
+          amountInWords: numberToWords(quotation.grandTotal),
+          status: 'pending',
+          notes: quotation.notes,
+          terms: quotation.termsAndConditions,
+          createdAt: convertedAt,
+        };
+
+        transaction.set(invoiceRef, sanitizeFirestoreData(createdInvoice));
+        transaction.update(quotationRef, sanitizeFirestoreData({
+          status: 'CONVERTED',
+          convertedToInvoiceId: operationId,
+          convertedToInvoiceNumber: invoiceNumber,
+          convertedAt,
+          updatedAt: convertedAt,
+          updatedBy: user.uid,
+        }));
+        return createdInvoice;
+      });
+
+      if (import.meta.env.DEV) {
+        console.log('[Quotation Success]', {
+          operationId,
+          quotationPath: `quotations/${quotationId}`,
+          invoicePath: `invoices/${invoice.id}`,
+          invoiceNumber: invoice.invoiceNumber,
+        });
+      }
+
+      setInvoices((prev) => (
+        prev.some((existingInvoice) => existingInvoice.id === invoice.id)
+          ? prev.map((existingInvoice) => existingInvoice.id === invoice.id ? invoice : existingInvoice)
+          : [invoice, ...prev]
+      ));
+      setQuotations((prev) => prev.map((quotation) => (
+        quotation.id === quotationId
+          ? {
+              ...quotation,
+              status: 'CONVERTED',
+              convertedToInvoiceId: invoice.id,
+              convertedToInvoiceNumber: invoice.invoiceNumber,
+              convertedAt: quotation.convertedAt || convertedAt,
+              updatedAt: quotation.updatedAt || convertedAt,
+              updatedBy: user.uid,
+            }
+          : quotation
+      )));
+      return invoice;
+      } catch (error: unknown) {
+        const firebaseError = error as { code?: string; message?: string };
+        console.error('[Quotation Error]', {
+          operationId,
+          quotationPath: `quotations/${quotationId}`,
+          invoicePath: `invoices/${operationId}`,
+          code: firebaseError.code || null,
+          message: firebaseError.message || String(error),
+        });
+        throw error;
+      }
+    })();
+
+    quotationConversionInFlight.current.set(quotationId, conversionOperation);
+    try {
+      const invoice = await conversionOperation;
+      quotationConversionCompleted.current.set(quotationId, invoice);
+      return invoice;
+    } finally {
+      quotationConversionInFlight.current.delete(quotationId);
     }
   };
 
@@ -524,6 +1056,57 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const allocateDocumentNumber = async (docType: 'invoice' | 'quotation', targetCompanyId?: string): Promise<string> => {
+    const companyId = targetCompanyId || activeCompanyId;
+    const financialYear = getFinancialYearString();
+    const prefix = docType === 'invoice'
+      ? (companyDetails.invoicePrefix || (companyId === 'mnts' ? 'MNTS' : 'SJEM'))
+      : (companyDetails.quotationPrefix || (companyId === 'mnts' ? 'MNTS' : 'SJEM'));
+
+    try {
+      const counterRef = doc(db, 'companies', companyId, 'counters', financialYear);
+      const nextSeq = await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(counterRef);
+        let currentInv = 0;
+        let currentQtn = 0;
+        if (snap.exists()) {
+          const data = snap.data();
+          currentInv = typeof data.invoiceSequence === 'number' ? data.invoiceSequence : 0;
+          currentQtn = typeof data.quotationSequence === 'number' ? data.quotationSequence : 0;
+        } else {
+          const fallbackInv = getFallbackNextSequence(invoices, companyId, 'invoice', financialYear) - 1;
+          const fallbackQtn = getFallbackNextSequence(quotations, companyId, 'quotation', financialYear) - 1;
+          currentInv = Math.max(0, fallbackInv);
+          currentQtn = Math.max(0, fallbackQtn);
+        }
+
+        const seq = docType === 'invoice' ? currentInv + 1 : currentQtn + 1;
+        transaction.set(counterRef, {
+          id: `${companyId}_${financialYear}`,
+          companyId,
+          financialYear,
+          invoiceSequence: docType === 'invoice' ? seq : currentInv,
+          quotationSequence: docType === 'quotation' ? seq : currentQtn,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true });
+        return seq;
+      });
+
+      return docType === 'invoice'
+        ? formatCompanyInvoiceNumber(prefix, nextSeq, financialYear)
+        : formatCompanyQuotationNumber(prefix, nextSeq, financialYear);
+    } catch (err) {
+      console.warn('[Counter Allocation Fallback]', err);
+      const fallbackSeq = docType === 'invoice'
+        ? getFallbackNextSequence(invoices, companyId, 'invoice', financialYear)
+        : getFallbackNextSequence(quotations, companyId, 'quotation', financialYear);
+
+      return docType === 'invoice'
+        ? formatCompanyInvoiceNumber(prefix, fallbackSeq, financialYear)
+        : formatCompanyQuotationNumber(prefix, fallbackSeq, financialYear);
+    }
+  };
+
   const updateCompanyDetails = async (details: Partial<CompanyDetails>): Promise<CompanyDetails> => {
     if (!user) throw new Error('Authentication required');
     // Build the complete updated object: existing state < latest user edits
@@ -539,9 +1122,20 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     }
 
-    // Determine the authoritative document path to write to. Prefer existing companyProfiles doc if we are using it,
-    // otherwise write to settings/{uid}.
-    const targetPath = companyDocPath ?? `settings/${user.uid}`;
+    sanitized.id = activeCompanyId;
+    sanitized.ownerUid = user.uid;
+
+    // Determine the authoritative document path to write to for active company
+    // Ensure companyDocPath cannot cross company boundaries:
+    const isDocPathValidForActiveCompany = Boolean(
+      companyDocPath && (
+        (activeCompanyId === 'mnts' && (companyDocPath === 'companies/mnts' || companyDocPath === 'companyProfiles/mnts')) ||
+        (activeCompanyId === 'sjem' && (companyDocPath.startsWith('companyProfiles/') || companyDocPath === 'companies/sjem' || companyDocPath.startsWith('settings/')))
+      )
+    );
+    const targetPath = isDocPathValidForActiveCompany
+      ? companyDocPath!
+      : (activeCompanyId === 'sjem' ? 'companies/sjem' : 'companies/mnts');
     const [targetCollection, targetId] = targetPath.split('/');
     const settingsRef = doc(db, targetCollection, targetId);
     const docPath = targetPath;
@@ -549,28 +1143,18 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     console.log('[Settings Debug] updateCompanyDetails: start', {
       projectId: diag.projectId,
       firestoreDatabaseId: diag.firestoreDatabaseId,
-      authUid: user.uid,
       documentPath: docPath,
-      writePayload: sanitized,
+      writePayloadFieldCount: Object.keys(sanitized).length,
       writeStarted: new Date().toISOString(),
     });
 
     // Step 1: Write to Firestore
     try {
-      // If writing to companyProfiles, ensure ownerUid is set to the authenticated user
-      if (targetCollection === 'companyProfiles') {
+      if (targetCollection === 'companyProfiles' || targetCollection === 'companies') {
         sanitized.ownerUid = user.uid;
       }
-      await setDoc(settingsRef, sanitized);
+      await setDoc(settingsRef, sanitized, { merge: true });
       console.log('[Settings Debug] Firestore setDoc SUCCESS to', docPath, { writeCompleted: new Date().toISOString() });
-      console.log('[SETTINGS DIAGNOSTIC]', {
-        projectId: diag.projectId,
-        firestoreDatabaseId: diag.firestoreDatabaseId,
-        authUid: user.uid,
-        documentPath: docPath,
-        writeStarted: new Date().toISOString(),
-        writeCompleted: new Date().toISOString(),
-      });
     } catch (err: any) {
       console.error('[Settings Debug] Firestore setDoc FAILED:', err);
       throw new Error(`Firestore write failed: ${err?.code || err?.message || String(err)}`);
@@ -584,22 +1168,15 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         throw new Error('Settings document not found after save — check Firestore security rules');
       }
       verifiedData = verifiedSnapshot.data() as CompanyDetails;
-      console.log('[Settings Debug] Post-write getDoc verification SUCCESS:', {
-        documentPath: docPath,
-        verifiedName: verifiedData.name,
-        verifiedPrefix: verifiedData.invoicePrefix,
-        verifiedHsn: verifiedData.defaultHsnSac,
-        verifiedGst: verifiedData.defaultGstRate,
-        verificationResult: 'success',
-      });
     } catch (err: any) {
       console.error('[Settings Debug] Post-write getDoc FAILED:', err);
       throw new Error(`Settings verification failed: ${err?.code || err?.message || String(err)}`);
     }
 
     // Step 3: Update React state from verified Firestore data
-    const mergedVerified: CompanyDetails = { ...defaultCompanyDetails };
-    for (const key of Object.keys(verifiedData) as Array<keyof CompanyDetails>) {
+    const fallback = activeCompanyId === 'mnts' ? defaultMntsCompany : defaultSjemCompany;
+    const mergedVerified: CompanyDetails = { ...fallback };
+    for (const key of Object.keys(fallback) as Array<keyof CompanyDetails>) {
       const val = (verifiedData as any)[key];
       if (val !== undefined) {
         (mergedVerified as any)[key] = val;
@@ -618,17 +1195,32 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   return (
     <BillingContext.Provider
       value={{
+        activeCompanyId,
+        activeCompany,
+        availableCompanies,
+        switchCompany,
+        isCompanySetupComplete,
+        allocateDocumentNumber,
         invoices,
+        quotations,
         customers,
         services,
         companyDetails,
+        companyDocPath,
         isLoading,
+        isInvoicesLoading,
         isSettingsLoading,
+        isQuotationsLoading,
+        quotationsError,
         settingsError,
         settingsDiagnostic,
         addInvoice,
         updateInvoice,
         deleteInvoice,
+        addQuotation,
+        updateQuotation,
+        deleteQuotation,
+        convertQuotationToInvoice,
         addCustomer,
         updateCustomer,
         deleteCustomer,

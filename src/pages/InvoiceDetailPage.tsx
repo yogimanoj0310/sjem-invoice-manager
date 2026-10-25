@@ -3,11 +3,12 @@ import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { InvoicePreview } from '../components/InvoicePreview';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { appRoutes } from '../utils/routes';
 import { ArrowLeft, CheckCircle2, Clock, Trash2, Printer, Pencil } from 'lucide-react';
 
 interface InvoiceDetailPageProps {
   invoiceId: string;
-  onNavigate: (tab: string, param?: string) => void;
+  onNavigate: (path: string) => void;
 }
 
 export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId, onNavigate }) => {
@@ -23,7 +24,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
       <div className="text-center py-16 space-y-4">
         <p className="text-sm font-semibold text-neutral-600">Invoice not found.</p>
         <button
-          onClick={() => onNavigate('invoices')}
+          onClick={() => onNavigate(appRoutes.invoices)}
           className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -42,7 +43,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
   const handleDelete = async () => {
     await deleteInvoice(invoice.id);
     showToast('Invoice deleted', 'success');
-    onNavigate('invoices');
+    onNavigate(appRoutes.invoices);
   };
 
   const handleEdit = () => {
@@ -50,7 +51,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
       setShowPaidEditConfirm(true);
       return;
     }
-    onNavigate('edit-invoice', invoice.id);
+    onNavigate(appRoutes.editInvoice(invoice.id));
   };
 
   // Resolve customer: prefer embedded invoice.customer, fall back to BillingContext's customer lookup
@@ -64,13 +65,13 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
         <p className="text-xs text-neutral-500">This invoice references a customer that could not be found in your Customers list.</p>
         <div className="flex items-center justify-center gap-3">
           <button
-            onClick={() => onNavigate('customers')}
+            onClick={() => onNavigate(appRoutes.customers)}
             className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl"
           >
             Open Customers
           </button>
           <button
-            onClick={() => onNavigate('invoices')}
+            onClick={() => onNavigate(appRoutes.invoices)}
             className="inline-flex items-center gap-2 px-4 py-2 bg-neutral-100 text-neutral-800 text-xs font-bold rounded-xl"
           >
             Back to Invoices
@@ -164,7 +165,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
       <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => onNavigate('invoices')}
+            onClick={() => onNavigate(appRoutes.invoices)}
             className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -214,8 +215,8 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
         </div>
       </div>
 
-      {/* Official A4 Invoice Preview */}
-      <InvoicePreview invoice={resolvedInvoice} company={companyDetails} />
+      {/* Official A4 Invoice Preview with immutable companySnapshot preference */}
+      <InvoicePreview invoice={resolvedInvoice} company={resolvedInvoice.companySnapshot || companyDetails} />
 
       {/* Delete Confirmation */}
       <ConfirmDialog
@@ -236,7 +237,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
         cancelLabel="Cancel"
         onConfirm={() => {
           setShowPaidEditConfirm(false);
-          onNavigate('edit-invoice', invoice.id);
+          onNavigate(appRoutes.editInvoice(invoice.id));
         }}
         onCancel={() => setShowPaidEditConfirm(false)}
       />

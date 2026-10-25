@@ -19,6 +19,7 @@ export interface CompanyDetails {
   upiId?: string;
   // User-configurable Invoice Settings
   invoicePrefix?: string;
+  quotationPrefix?: string;
   defaultDueDays?: number;
   defaultGstRate?: number;
   defaultHsnSac?: string;
@@ -27,6 +28,37 @@ export interface CompanyDetails {
   termsAndConditions?: string;
   defaultNotes?: string;
   invoiceFooter?: string;
+}
+
+export type CompanyRole = 'owner' | 'admin' | 'staff';
+export type MembershipStatus = 'active' | 'suspended' | 'invited';
+
+export interface Company extends CompanyDetails {
+  id: string; // Unique slug or ID, e.g. 'sjem' | 'mnts'
+  shortName: string; // Short code, e.g. 'SJEM' | 'MNTS'
+  isActive?: boolean;
+  ownerUid?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CompanyMembership {
+  id: string; // Composite key `${companyId}_${userId}`
+  companyId: string;
+  userId: string;
+  role: CompanyRole;
+  status: MembershipStatus;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CompanyCounter {
+  id: string; // `${companyId}_${financialYear}` or subcollection doc `${financialYear}`
+  companyId: string;
+  financialYear: string; // e.g. '26-27'
+  invoiceSequence: number;
+  quotationSequence: number;
+  updatedAt: string;
 }
 
 export interface Customer {
@@ -82,7 +114,10 @@ export interface InvoiceItem {
 
 export interface Invoice {
   id: string;
+  companyId?: string; // Scoping company ID ('sjem' | 'mnts'). Optional for legacy compatibility.
+  companySnapshot?: CompanyDetails; // Immutable company details snapshot at invoice issuance.
   userId?: string;
+  sourceQuotationId?: string;
   invoiceNumber: string;
   invoiceDate: string;
   dueDate?: string;
@@ -109,6 +144,54 @@ export interface Invoice {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CONVERTED';
+
+export interface Quotation {
+  id: string;
+  companyId?: string; // Scoping company ID ('sjem' | 'mnts'). Optional for legacy compatibility.
+  userId: string;
+  createdBy: string;
+  updatedBy: string;
+  quotationNumber: string;
+  quotationDate: string;
+  validUntil: string;
+  customerId: string;
+  customer: Customer;
+  companySnapshot: CompanyDetails;
+  placeOfSupply: string;
+  placeOfSupplyCode: string;
+  siteLocation?: string;
+  workOrderNumber?: string;
+  vehicleNumber?: string;
+  items: InvoiceItem[];
+  subtotal: number;
+  totalTaxableAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+  roundOff: number;
+  grandTotal: number;
+  amountInWords: string;
+  notes?: string;
+  termsAndConditions?: string;
+  status: QuotationStatus;
+  createdAt: string;
+  updatedAt: string;
+  convertedToInvoiceId?: string;
+  convertedToInvoiceNumber?: string;
+  convertedAt?: string;
+  convertedInvoiceId?: string;
+  convertedInvoiceNumber?: string;
+}
+
+export type NewQuotationData = Omit<
+  Quotation,
+  | 'id' | 'userId' | 'createdBy' | 'updatedBy' | 'createdAt' | 'updatedAt'
+  | 'convertedToInvoiceId' | 'convertedToInvoiceNumber' | 'convertedAt'
+  | 'convertedInvoiceId' | 'convertedInvoiceNumber'
+>;
 
 export interface GstCalculationResult {
   taxableAmount: number;

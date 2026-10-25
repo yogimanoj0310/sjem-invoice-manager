@@ -10,12 +10,14 @@ interface InvoiceItemTableProps {
   items: InvoiceItem[];
   isInterState: boolean;
   onChange: (items: InvoiceItem[]) => void;
+  maxItems?: number;
 }
 
 export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
   items,
   isInterState,
   onChange,
+  maxItems,
 }) => {
   const { services, companyDetails } = useBilling();
 
@@ -84,7 +86,9 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
         <button
           type="button"
           onClick={handleAddItem}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors cursor-pointer"
+          disabled={maxItems !== undefined && items.length >= maxItems}
+          title={maxItems !== undefined && items.length >= maxItems ? `Maximum ${maxItems} items` : undefined}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           Add Item / Machine

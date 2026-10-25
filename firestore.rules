@@ -1,45 +1,354 @@
+// ===============================================================
+// Assumed data model
+// ===============================================================
+// users/{uid}: user-owned authentication/profile data.
+// settings/{uid}: user-owned company settings.
+// customers/{id}, services/{id}: shared business data accessible to all authenticated users.
+// companyProfiles/{companyId}: company profile configurations.
+// companies/{companyId}: company metadata.
+// companies/{companyId}/counters/{financialYear}: sequence counters for invoices and quotations.
+// companyMemberships/{membershipId}: composite key `${companyId}_${userId}` mapping user role and status.
+// invoices/{id}: company-scoped invoices (with legacy SJEM backward compatibility).
+// quotations/{id}: private company-scoped quotation with customer/company snapshots,
+// item details, calculated totals, and conversion linkage.
+// ===============================================================
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // -------------------------------------------------------------
+    // Core Authentication & Ownership Helpers
+    // -------------------------------------------------------------
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // -------------------------------------------------------------
+    // Multi-Company Membership & Role Authorization
+    // -------------------------------------------------------------
+    function membershipPath(companyId, userId) {
+      return /databases/$(database)/documents/companyMemberships/$(companyId + '_' + userId);
+    }
+
+    function isCompanyMember(companyId) {
+      return isAuthenticated() &&
+        companyId is string &&
+        companyId.size() > 0 &&
+        companyId.size() <= 64 &&
+        exists(membershipPath(companyId, request.auth.uid)) &&
+        get(membershipPath(companyId, request.auth.uid)).data.status == 'active';
+    }
+
+    function hasCompanyRole(companyId, allowedRoles) {
+      return isCompanyMember(companyId) &&
+        get(membershipPath(companyId, request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isValidMembership(data, membershipId) {
+      return data is map &&
+        data.keys().hasOnly(['id', 'companyId', 'userId', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.id == membershipId &&
+        data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 64 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.id == (data.companyId + '_' + data.userId) &&
+        data.role in ['owner', 'admin', 'staff'] &&
+        data.status in ['active', 'suspended', 'invited'];
+    }
+
+    function hasCompanyId(data) {
+      return ('companyId' in data) && data.companyId != null;
+    }
+
+    // -------------------------------------------------------------
+    // Snapshot & Quotation Validation Helpers
+    // -------------------------------------------------------------
+    function isValidQuotationCustomer(customer) {
+      return customer is map &&
+        customer.keys().hasOnly([
+          'id', 'userId', 'name', 'companyName', 'gstin', 'pan', 'address', 'city',
+          'state', 'stateCode', 'pincode', 'phone', 'email', 'createdAt'
+        ]) &&
+        customer.id is string &&
+        customer.name is string && customer.name != '' &&
+        customer.phone is string;
+    }
+
+    function isValidCompanySnapshot(company) {
+      return company is map &&
+        company.keys().hasOnly([
+          'name', 'tagline', 'proprietor', 'gstin', 'pan', 'phone', 'alternatePhone',
+          'email', 'address', 'city', 'state', 'stateCode', 'pincode', 'bankName',
+          'accountNumber', 'ifscCode', 'branch', 'upiId', 'invoicePrefix', 'quotationPrefix',
+          'defaultDueDays', 'defaultGstRate', 'defaultHsnSac', 'defaultPlaceOfSupply',
+          'defaultPlaceOfSupplyCode', 'termsAndConditions', 'defaultNotes', 'invoiceFooter'
+        ]) &&
+        company.name is string && company.name != '' &&
+        company.phone is string &&
+        company.bankName is string &&
+        company.accountNumber is string &&
+        company.ifscCode is string;
+    }
+
+    function isValidQuotationItem(item) {
+      return item is map &&
+        item.id is string &&
+        item.description is string &&
+        item.quantity is number && item.quantity > 0 &&
+        item.rate is number && item.rate >= 0 &&
+        item.totalAmount is number && item.totalAmount >= 0;
+    }
+
+    function isValidQuotationItems(items) {
+      return items is list && items.size() > 0 && items.size() <= 5 &&
+        (items.size() < 1 || isValidQuotationItem(items[0])) &&
+        (items.size() < 2 || isValidQuotationItem(items[1])) &&
+        (items.size() < 3 || isValidQuotationItem(items[2])) &&
+        (items.size() < 4 || isValidQuotationItem(items[3])) &&
+        (items.size() < 5 || isValidQuotationItem(items[4]));
+    }
+
+    function isValidQuotation(data) {
+      return data is map &&
+        data.keys().hasOnly([
+          'id', 'companyId', 'userId', 'createdBy', 'updatedBy', 'quotationNumber', 'quotationDate',
+          'validUntil', 'customerId', 'customer', 'companySnapshot', 'placeOfSupply',
+          'placeOfSupplyCode', 'siteLocation', 'workOrderNumber', 'vehicleNumber', 'items',
+          'subtotal', 'totalTaxableAmount', 'cgst', 'sgst', 'igst', 'totalGst', 'roundOff',
+          'grandTotal', 'amountInWords', 'notes', 'termsAndConditions', 'status', 'createdAt',
+          'updatedAt', 'convertedToInvoiceId', 'convertedToInvoiceNumber', 'convertedAt'
+        ]) &&
+        (!('companyId' in data) || (data.companyId is string && data.companyId.size() <= 64)) &&
+        data.quotationNumber is string && data.quotationNumber.size() <= 64 &&
+        data.quotationDate is string && data.quotationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.validUntil is string && data.validUntil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.customerId is string &&
+        isValidQuotationCustomer(data.customer) &&
+        isValidCompanySnapshot(data.companySnapshot) &&
+        data.placeOfSupply is string &&
+        data.placeOfSupplyCode is string &&
+        isValidQuotationItems(data.items) &&
+        data.subtotal is number && data.subtotal >= 0 &&
+        data.grandTotal is number && data.grandTotal >= 0 &&
+        data.amountInWords is string &&
+        data.status in ['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CONVERTED'] &&
+        (data.createdAt is string || data.createdAt is timestamp) &&
+        (data.updatedAt is string || data.updatedAt is timestamp) &&
+        (data.status != 'CONVERTED' ?
+          (!('convertedToInvoiceId' in data) || data.convertedToInvoiceId == null) :
+          (data.convertedToInvoiceId is string && data.convertedToInvoiceNumber is string && data.convertedAt is string));
+    }
+
+    function hasLinkedInvoiceAfterConversion(quotationId) {
+      return request.resource.data.status != 'CONVERTED' ||
+        (request.resource.data.convertedToInvoiceId is string &&
+         existsAfter(/databases/$(database)/documents/invoices/$(request.resource.data.convertedToInvoiceId)) &&
+         getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.convertedToInvoiceId)).data.userId == request.auth.uid &&
+         getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.convertedToInvoiceId)).data.sourceQuotationId == quotationId &&
+         getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.convertedToInvoiceId)).data.invoiceNumber == request.resource.data.convertedToInvoiceNumber &&
+         (
+           !hasCompanyId(resource.data) ||
+           getAfter(/databases/$(database)/documents/invoices/$(request.resource.data.convertedToInvoiceId)).data.companyId == resource.data.companyId
+         ));
+    }
+
+    function canChangeQuotationStatus(fromStatus, toStatus) {
+      return fromStatus == toStatus ||
+        (fromStatus == 'DRAFT' && toStatus in ['SENT', 'EXPIRED']) ||
+        (fromStatus == 'SENT' && toStatus in ['ACCEPTED', 'REJECTED', 'EXPIRED']) ||
+        (fromStatus == 'ACCEPTED' && toStatus == 'EXPIRED');
+    }
+
+    // -------------------------------------------------------------
+    // Collections
+    // -------------------------------------------------------------
+
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    match /customers/{customerId} {
-      // Shared customer data: any authenticated user may read and write customers.
-      allow read, create: if request.auth != null;
-      allow update, delete: if request.auth != null;
-    }
-
-    match /services/{serviceId} {
-      // Shared services: any authenticated user may read and write service documents.
-      allow read, create: if request.auth != null;
-      allow update, delete: if request.auth != null;
-    }
-
-    match /invoices/{invoiceId} {
-      // Shared invoices: authenticated users may access and manage invoices.
-      allow read, create: if request.auth != null;
-      allow update, delete: if request.auth != null;
-    }
-
     match /settings/{userId} {
-      // Settings remain user-specific for legacy fallback, but require auth ownership.
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
-    
-    // Company profiles: authoritative company configuration documents.
-    // Read: any authenticated user may read the company profile.
-    // Write: allowed when the authenticated user is the documented owner (ownerUid),
-    // or when creating a new profile the request must set ownerUid to the authenticated UID.
+
+    // Shared customers: accessible only to active members of SJEM or MNTS.
+    match /customers/{customerId} {
+      allow read, create: if isCompanyMember('sjem') || isCompanyMember('mnts');
+      allow update, delete: if isCompanyMember('sjem') || isCompanyMember('mnts');
+    }
+
+    // Shared services: accessible only to active members of SJEM or MNTS.
+    match /services/{serviceId} {
+      allow read, create: if isCompanyMember('sjem') || isCompanyMember('mnts');
+      allow update, delete: if isCompanyMember('sjem') || isCompanyMember('mnts');
+    }
+
+    // Company profiles
     match /companyProfiles/{companyId} {
-      allow read: if request.auth != null;
+      allow read: if isCompanyMember('sjem') || isCompanyMember('mnts');
       allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if request.auth != null && (
-        // existing owner can update/delete
         resource.data.ownerUid == request.auth.uid ||
-        // or incoming write sets ownerUid to the auth UID (safe guard)
-        request.resource.data.ownerUid == request.auth.uid
+        hasCompanyRole(companyId, ['owner'])
+      );
+    }
+
+    // Companies registry and counters
+    match /companies/{companyId} {
+      allow read: if isCompanyMember('sjem') || isCompanyMember('mnts');
+      allow create: if isAuthenticated() && (
+        hasCompanyRole(companyId, ['owner']) ||
+        (request.resource.data.ownerUid == request.auth.uid && request.resource.data.id == companyId)
+      );
+      allow update: if isAuthenticated() && (
+        hasCompanyRole(companyId, ['owner']) ||
+        (
+          resource.data.ownerUid == request.auth.uid &&
+          request.resource.data.ownerUid == request.auth.uid &&
+          request.resource.data.id == companyId
+        )
+      );
+      allow delete: if isAuthenticated() && (
+        hasCompanyRole(companyId, ['owner']) ||
+        resource.data.ownerUid == request.auth.uid
+      );
+
+      match /counters/{financialYear} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if hasCompanyRole(companyId, ['owner', 'admin', 'staff']) &&
+          request.resource.data.companyId == companyId &&
+          request.resource.data.financialYear == financialYear;
+        allow delete: if hasCompanyRole(companyId, ['owner']);
+      }
+    }
+
+    // Company memberships:
+    // Disallows self-escalation: users cannot grant themselves membership or alter their own roles.
+    match /companyMemberships/{membershipId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        hasCompanyRole(resource.data.companyId, ['owner', 'admin'])
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.userId != request.auth.uid &&
+        (
+          hasCompanyRole(request.resource.data.companyId, ['owner']) ||
+          (exists(/databases/$(database)/documents/companyProfiles/$(request.resource.data.companyId)) &&
+           get(/databases/$(database)/documents/companyProfiles/$(request.resource.data.companyId)).data.ownerUid == request.auth.uid)
+        ) &&
+        isValidMembership(request.resource.data, membershipId);
+      allow update: if isAuthenticated() &&
+        resource.data.userId != request.auth.uid &&
+        hasCompanyRole(resource.data.companyId, ['owner']) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.companyId == resource.data.companyId &&
+        request.resource.data.userId == resource.data.userId &&
+        isValidMembership(request.resource.data, membershipId);
+      allow delete: if isAuthenticated() &&
+        resource.data.userId != request.auth.uid &&
+        hasCompanyRole(resource.data.companyId, ['owner']);
+    }
+
+    // Invoices: Company scoped with legacy backward compatibility
+    match /invoices/{invoiceId} {
+      allow read: if isAuthenticated() && (
+        hasCompanyId(resource.data) ?
+          isCompanyMember(resource.data.companyId) :
+          (isCompanyMember('sjem') || isOwner(resource.data.userId))
+      );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.id == invoiceId &&
+        (
+          hasCompanyId(request.resource.data) ?
+            isCompanyMember(request.resource.data.companyId) :
+            isCompanyMember('sjem')
+        ) &&
+        (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid) &&
+        (!('createdBy' in request.resource.data) || request.resource.data.createdBy == request.auth.uid) &&
+        request.resource.data.invoiceNumber is string &&
+        request.resource.data.invoiceDate is string &&
+        request.resource.data.customerId is string &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() > 0 &&
+        request.resource.data.grandTotal is number &&
+        request.resource.data.grandTotal >= 0;
+
+      allow update: if isAuthenticated() &&
+        (
+          hasCompanyId(resource.data) ?
+            isCompanyMember(resource.data.companyId) :
+            (isCompanyMember('sjem') || isOwner(resource.data.userId))
+        ) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.invoiceNumber == resource.data.invoiceNumber &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (
+          hasCompanyId(resource.data) ?
+            request.resource.data.companyId == resource.data.companyId :
+            (!hasCompanyId(request.resource.data) || request.resource.data.companyId == 'sjem')
+        ) &&
+        (!('companySnapshot' in resource.data) || request.resource.data.companySnapshot == resource.data.companySnapshot) &&
+        (!('userId' in resource.data) || request.resource.data.userId == resource.data.userId);
+
+      allow delete: if isAuthenticated() && (
+        hasCompanyId(resource.data) ?
+          hasCompanyRole(resource.data.companyId, ['owner', 'admin']) :
+          (hasCompanyRole('sjem', ['owner', 'admin']) || isOwner(resource.data.userId))
+      );
+    }
+
+    // Quotations: Company scoped with legacy backward compatibility
+    match /quotations/{quotationId} {
+      allow read: if isOwner(resource.data.userId) && (
+        hasCompanyId(resource.data) ?
+          isCompanyMember(resource.data.companyId) :
+          (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
+      );
+
+      allow create: if isOwner(request.resource.data.userId) &&
+        request.resource.data.id == quotationId &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        request.resource.data.status == 'DRAFT' &&
+        (
+          hasCompanyId(request.resource.data) ?
+            isCompanyMember(request.resource.data.companyId) :
+            isCompanyMember('sjem')
+        ) &&
+        isValidQuotation(request.resource.data);
+
+      allow update: if isOwner(resource.data.userId) &&
+        (
+          hasCompanyId(resource.data) ?
+            isCompanyMember(resource.data.companyId) :
+            (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
+        ) &&
+        resource.data.status != 'CONVERTED' &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.quotationNumber == resource.data.quotationNumber &&
+        request.resource.data.companySnapshot == resource.data.companySnapshot &&
+        (
+          hasCompanyId(resource.data) ?
+            request.resource.data.companyId == resource.data.companyId :
+            (!hasCompanyId(request.resource.data) || request.resource.data.companyId == 'sjem')
+        ) &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        (canChangeQuotationStatus(resource.data.status, request.resource.data.status) ||
+          request.resource.data.status == 'CONVERTED') &&
+        hasLinkedInvoiceAfterConversion(quotationId) &&
+        isValidQuotation(request.resource.data);
+
+      allow delete: if isOwner(resource.data.userId) && (
+        hasCompanyId(resource.data) ?
+          isCompanyMember(resource.data.companyId) :
+          (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
       );
     }
   }
