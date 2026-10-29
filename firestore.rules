@@ -94,21 +94,31 @@ service cloud.firestore {
     }
 
     function isValidQuotationItem(item) {
-      return item is map &&
-        item.id is string &&
-        item.description is string &&
-        item.quantity is number && item.quantity > 0 &&
-        item.rate is number && item.rate >= 0 &&
-        item.totalAmount is number && item.totalAmount >= 0;
+      return item.quantity > 0 && item.rate >= 0;
     }
 
     function isValidQuotationItems(items) {
-      return items is list && items.size() > 0 && items.size() <= 5 &&
+      return items is list && items.size() > 0 && items.size() <= 20 &&
         (items.size() < 1 || isValidQuotationItem(items[0])) &&
         (items.size() < 2 || isValidQuotationItem(items[1])) &&
         (items.size() < 3 || isValidQuotationItem(items[2])) &&
         (items.size() < 4 || isValidQuotationItem(items[3])) &&
-        (items.size() < 5 || isValidQuotationItem(items[4]));
+        (items.size() < 5 || isValidQuotationItem(items[4])) &&
+        (items.size() < 6 || isValidQuotationItem(items[5])) &&
+        (items.size() < 7 || isValidQuotationItem(items[6])) &&
+        (items.size() < 8 || isValidQuotationItem(items[7])) &&
+        (items.size() < 9 || isValidQuotationItem(items[8])) &&
+        (items.size() < 10 || isValidQuotationItem(items[9])) &&
+        (items.size() < 11 || isValidQuotationItem(items[10])) &&
+        (items.size() < 12 || isValidQuotationItem(items[11])) &&
+        (items.size() < 13 || isValidQuotationItem(items[12])) &&
+        (items.size() < 14 || isValidQuotationItem(items[13])) &&
+        (items.size() < 15 || isValidQuotationItem(items[14])) &&
+        (items.size() < 16 || isValidQuotationItem(items[15])) &&
+        (items.size() < 17 || isValidQuotationItem(items[16])) &&
+        (items.size() < 18 || isValidQuotationItem(items[17])) &&
+        (items.size() < 19 || isValidQuotationItem(items[18])) &&
+        (items.size() < 20 || isValidQuotationItem(items[19]));
     }
 
     function isValidQuotation(data) {
@@ -274,6 +284,7 @@ service cloud.firestore {
         request.resource.data.customerId is string &&
         request.resource.data.items is list &&
         request.resource.data.items.size() > 0 &&
+        request.resource.data.items.size() <= 20 &&
         request.resource.data.grandTotal is number &&
         request.resource.data.grandTotal >= 0;
 

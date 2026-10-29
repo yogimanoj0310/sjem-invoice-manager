@@ -40,7 +40,7 @@ import {
 import { getFinancialYearString } from '../utils/invoiceNumber';
 import { calculatePaymentSummary, validatePaymentInput } from '../utils/paymentTracking';
 import { createDocumentId } from '../utils/createDocumentId';
-import { getDefaultBankAccount, createBankAccountSnapshot } from '../utils/bankAccounts';
+import { getDefaultBankAccount, createBankAccountSnapshot, getCompanyBankAccounts } from '../utils/bankAccounts';
 
 export interface BillingContextType {
   activeCompanyId: string;
@@ -84,7 +84,7 @@ export interface BillingContextType {
   addCustomer: (customer: Omit<Customer, 'id'>, operationId: string) => Promise<string>;
   updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
-  addService: (service: Omit<ServiceItem, 'id'>) => Promise<string>;
+  addService: (service: Omit<ServiceItem, 'id'>, operationId?: string) => Promise<string>;
   updateService: (id: string, data: Partial<ServiceItem>) => Promise<void>;
   deleteService: (id: string) => Promise<void>;
   updateCompanyDetails: (details: Partial<CompanyDetails>) => Promise<CompanyDetails>;
@@ -143,6 +143,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const quotationConversionInFlight = useRef(new Map<string, Promise<Invoice>>());
   const quotationConversionCompleted = useRef(new Map<string, Invoice>());
   const quotationConversionInvocationCounts = useRef(new Map<string, number>());
+  const serviceCreateInFlight = useRef(new Map<string, Promise<string>>());
+  const serviceCreateCompleted = useRef(new Set<string>());
   const isLoading = isSettingsLoading || isServicesLoading;
 
   // Safe company switcher with immediate state and listener cleanup
@@ -214,9 +216,13 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const unsubServices = onSnapshot(
       srvQuery,
       (snapshot) => {
+        const seenIds = new Set<string>();
         const loadedServices: ServiceItem[] = [];
         snapshot.forEach((doc) => {
-          loadedServices.push({ id: doc.id, ...(doc.data() as Omit<ServiceItem, 'id'>) });
+          if (!seenIds.has(doc.id)) {
+            seenIds.add(doc.id);
+            loadedServices.push({ ...(doc.data() as Omit<ServiceItem, 'id'>), id: doc.id });
+          }
         });
         setServices(loadedServices);
         setIsServicesLoading(false);
@@ -267,6 +273,11 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
               const val = data[key];
               if (val !== undefined) (merged as any)[key] = val;
             }
+            if (Array.isArray(data.bankAccounts) && data.bankAccounts.length > 0) {
+              merged.bankAccounts = data.bankAccounts;
+            } else if (data.bankName || data.accountNumber || data.ifscCode) {
+              merged.bankAccounts = getCompanyBankAccounts(data);
+            }
             setCompanyDetails(merged);
             setCompanyDocPath(`companyProfiles/${profileId}`);
           }
@@ -293,6 +304,11 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
             for (const key of Object.keys(fallback) as Array<keyof CompanyDetails>) {
               const val = data[key];
               if (val !== undefined) (merged as any)[key] = val;
+            }
+            if (Array.isArray(data.bankAccounts) && data.bankAccounts.length > 0) {
+              merged.bankAccounts = data.bankAccounts;
+            } else if (data.bankName || data.accountNumber || data.ifscCode) {
+              merged.bankAccounts = getCompanyBankAccounts(data);
             }
             setCompanyDetails(merged);
             setCompanyDocPath(`companies/${companyId}`);
@@ -398,6 +414,11 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
               for (const key of Object.keys(defaultSjemCompany) as Array<keyof CompanyDetails>) {
                 const val = firestoreData[key];
                 if (val !== undefined) (merged as any)[key] = val;
+              }
+              if (Array.isArray(firestoreData.bankAccounts) && firestoreData.bankAccounts.length > 0) {
+                merged.bankAccounts = firestoreData.bankAccounts;
+              } else if (firestoreData.bankName || firestoreData.accountNumber || firestoreData.ifscCode) {
+                merged.bankAccounts = getCompanyBankAccounts(firestoreData);
               }
               setCompanyDetails(merged);
               setCompanyDocPath(`settings/${uid}`);
@@ -1093,9 +1114,17 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-    const addService = async (serviceData: Omit<ServiceItem, 'id'>): Promise<string> => {
+  const addService = async (
+    serviceData: Omit<ServiceItem, 'id'>,
+    operationId?: string
+  ): Promise<string> => {
+    const id = operationId || createDocumentId('srv');
+    if (serviceCreateCompleted.current.has(id)) return id;
+    const existingOperation = serviceCreateInFlight.current.get(id);
+    if (existingOperation) return existingOperation;
+
+    const writeOperation = (async () => {
       if (!user) throw new Error('Authentication required');
-      const id = 'srv-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5);
       const newService: ServiceItem = {
         ...serviceData,
         id,
@@ -1106,12 +1135,25 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       try {
         await setDoc(doc(db, 'services', id), newService);
-        setServices((prev) => [...prev, newService]);
+        setServices((prev) => {
+          const filtered = prev.filter((s) => s.id !== id);
+          return [...filtered, newService];
+        });
+        return id;
       } catch (err: any) {
         console.error('Failed to save service to Firestore:', err?.code || '', err?.message || String(err));
         throw err;
       }
-      return id;
+    })();
+
+    serviceCreateInFlight.current.set(id, writeOperation);
+    try {
+      const resultId = await writeOperation;
+      serviceCreateCompleted.current.add(id);
+      return resultId;
+    } finally {
+      serviceCreateInFlight.current.delete(id);
+    }
   };
 
   const updateService = async (id: string, data: Partial<ServiceItem>): Promise<void> => {
@@ -1220,7 +1262,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
         return cleanAcc;
       });
-      const defAcc = updated.bankAccounts.find((a) => a.isDefault && a.isActive) || updated.bankAccounts.find((a) => a.isActive);
+      const defAcc = updated.bankAccounts.find((a) => a.isDefault && a.isActive !== false) || updated.bankAccounts.find((a) => a.isActive !== false);
       if (defAcc) {
         sanitized.bankName = defAcc.bankName || sanitized.bankName;
         sanitized.accountNumber = defAcc.accountNumber || sanitized.accountNumber;
@@ -1295,6 +1337,9 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (val !== undefined) {
         (mergedVerified as any)[key] = val;
       }
+    }
+    if (Array.isArray(verifiedData.bankAccounts)) {
+      mergedVerified.bankAccounts = verifiedData.bankAccounts;
     }
     setCompanyDetails(mergedVerified);
     setSettingsError(null);

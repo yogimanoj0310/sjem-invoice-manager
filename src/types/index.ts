@@ -127,7 +127,9 @@ export interface ServiceItem {
 export interface InvoiceItem {
   id: string;
   serviceId?: string;
+  name?: string;
   description: string;
+  productDescription?: string;
   hsnSac: string;
   quantity: number;
   unit: string;

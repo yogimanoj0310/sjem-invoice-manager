@@ -160,7 +160,7 @@ async function main() {
   const token = await getAccessToken();
 
   const base1 = makeQuotationPayload(1);
-  const base5 = makeQuotationPayload(5);
+  const base20 = makeQuotationPayload(20);
 
   const testCases = [
     {
@@ -174,13 +174,13 @@ async function main() {
       }
     },
     {
-      name: 'Valid quotation with maximum 5 line items',
+      name: 'Valid quotation with maximum 20 line items',
       expectation: 'ALLOW',
       request: {
         auth: { uid: 'test_user_uid' },
         method: 'create',
         path: '/databases/(default)/documents/quotations/q1',
-        resource: { data: base5 }
+        resource: { data: base20 }
       }
     },
     {
@@ -309,13 +309,13 @@ async function main() {
       }
     },
     {
-      name: 'Deny excessive items count (> 5 items)',
+      name: 'Deny excessive items count (> 20 items)',
       expectation: 'DENY',
       request: {
         auth: { uid: 'test_user_uid' },
         method: 'create',
         path: '/databases/(default)/documents/quotations/q1',
-        resource: { data: makeQuotationPayload(6) }
+        resource: { data: makeQuotationPayload(21) }
       }
     },
     {

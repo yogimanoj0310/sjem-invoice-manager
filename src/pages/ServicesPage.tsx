@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { ServiceItem } from '../types';
 import { formatCurrency } from '../utils/currency';
 import { DEFAULT_HSN_SAC, DEFAULT_GST_RATE } from '../constants/app';
+import { createDocumentId } from '../utils/createDocumentId';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { 
@@ -30,6 +31,9 @@ export const ServicesPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const submittingRef = useRef(false);
+  const operationIdRef = useRef<string | null>(null);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -50,6 +54,9 @@ export const ServicesPage: React.FC = () => {
 
   const openAddModal = () => {
     setEditingService(null);
+    operationIdRef.current = createDocumentId('srv');
+    submittingRef.current = false;
+    setIsSaving(false);
     setFormData({
       name: '',
       hsnSac: companyDetails.defaultHsnSac || DEFAULT_HSN_SAC,
@@ -64,6 +71,9 @@ export const ServicesPage: React.FC = () => {
 
   const openEditModal = (s: ServiceItem) => {
     setEditingService(s);
+    operationIdRef.current = null;
+    submittingRef.current = false;
+    setIsSaving(false);
     setFormData({
       name: s.name,
       hsnSac: s.hsnSac || defaultHsn,
@@ -76,9 +86,24 @@ export const ServicesPage: React.FC = () => {
     setModalOpen(true);
   };
 
+  const closeModal = () => {
+    if (isSaving) return;
+    operationIdRef.current = null;
+    submittingRef.current = false;
+    setIsSaving(false);
+    setModalOpen(false);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim()) return;
+    if (submittingRef.current) return;
+    if (!formData.name.trim()) {
+      showToast('Please enter a machine or service name', 'error');
+      return;
+    }
+
+    submittingRef.current = true;
+    setIsSaving(true);
 
     try {
       const payload: Omit<ServiceItem, 'id'> = {
@@ -97,13 +122,19 @@ export const ServicesPage: React.FC = () => {
         await updateService(editingService.id, payload);
         showToast('Service & rate updated successfully', 'success');
       } else {
-        await addService(payload);
+        const operationId = operationIdRef.current || createDocumentId('srv');
+        operationIdRef.current = operationId;
+        await addService(payload, operationId);
         showToast('New machinery/service added to catalog', 'success');
       }
+      operationIdRef.current = null;
       setModalOpen(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      showToast('Failed to save service', 'error');
+      showToast(err?.message || 'Failed to save service', 'error');
+    } finally {
+      submittingRef.current = false;
+      setIsSaving(false);
     }
   };
 
@@ -258,8 +289,10 @@ export const ServicesPage: React.FC = () => {
                 {editingService ? 'Edit Service / Tariff' : 'Add New Machine / Service'}
               </h3>
               <button
-                onClick={() => setModalOpen(false)}
-                className="text-neutral-400 hover:text-neutral-600 p-1"
+                type="button"
+                disabled={isSaving}
+                onClick={closeModal}
+                className="text-neutral-400 hover:text-neutral-600 disabled:opacity-40 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -377,16 +410,19 @@ export const ServicesPage: React.FC = () => {
               <div className="flex justify-end gap-2 pt-4 border-t border-neutral-100">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-neutral-600 hover:bg-neutral-100 rounded-xl font-medium"
+                  disabled={isSaving}
+                  onClick={closeModal}
+                  className="px-4 py-2 text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 rounded-xl font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl font-bold transition-all cursor-pointer"
                 >
-                  {editingService ? 'Update Service' : 'Save to Catalog'}
+                  {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{isSaving ? 'Saving...' : editingService ? 'Update Service' : 'Save to Catalog'}</span>
                 </button>
               </div>
             </form>

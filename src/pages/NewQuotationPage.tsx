@@ -84,9 +84,9 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
   );
   const [isTermsDirty, setIsTermsDirty] = useState(false);
   const [items, setItems] = useState<InvoiceItem[]>(() => {
-    if (existingQuotation) return existingQuotation.items.slice(0, 5);
+    if (existingQuotation) return existingQuotation.items.slice(0, 20);
     if (quotationToDuplicate) {
-      return quotationToDuplicate.items.slice(0, 5).map((item) => ({ ...item, id: createDocumentId('item') }));
+      return quotationToDuplicate.items.slice(0, 20).map((item) => ({ ...item, id: createDocumentId('item') }));
     }
     return [{
       id: createDocumentId('item'),
@@ -155,8 +155,8 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
       showToast('Please add at least one line item', 'error');
       return;
     }
-    if (items.length > 5) {
-      showToast('Quotations support a maximum of 5 items', 'error');
+    if (items.length > 20) {
+      showToast('Quotations support a maximum of 20 items', 'error');
       return;
     }
 
@@ -347,7 +347,7 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
         </div>
       </div>
 
-      <InvoiceItemTable items={items} isInterState={isInterState} onChange={setItems} maxItems={5} />
+      <InvoiceItemTable items={items} isInterState={isInterState} onChange={setItems} maxItems={20} />
       <InvoiceTotals
         taxableAmount={totals.taxableAmount}
         cgstAmount={totals.cgstAmount}

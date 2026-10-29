@@ -124,6 +124,9 @@ export function validateBankAccountInput(
   existingAccounts: BankAccount[],
   editingId?: string
 ): { isValid: boolean; error?: string } {
+  if (account.accountName !== undefined && !account.accountName.trim()) {
+    return { isValid: false, error: 'Please enter an account nickname or display name.' };
+  }
   if (!account.bankName || !account.bankName.trim()) {
     return { isValid: false, error: 'Please enter the bank name.' };
   }

@@ -244,6 +244,12 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
       setIsSaving(false);
       return;
     }
+    if (items.length > 20) {
+      showToast('Invoices support a maximum of 20 items', 'error');
+      isSavingRef.current = false;
+      setIsSaving(false);
+      return;
+    }
 
     try {
       const words = numberToWords(totals.grandTotal);
@@ -592,6 +598,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
       <InvoiceItemTable
         items={items}
         isInterState={isInterState}
+        maxItems={20}
         onChange={(newItems) => {
           markDirty('items');
           setItems(newItems);

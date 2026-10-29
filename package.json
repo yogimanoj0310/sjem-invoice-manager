@@ -18,6 +18,8 @@
     "test:reports": "npx tsx scripts/testAdvancedReports.ts",
     "test:sidebar": "npx tsx scripts/testSidebarLayout.ts",
     "test:bank-terms": "npx tsx scripts/testMultipleBankAccountsAndTerms.ts",
+    "test:line-items": "npx tsx scripts/testLineItemsAndProductDescription.ts",
+    "test:services": "npx tsx scripts/testServicesIdempotency.ts",
     "test:recovery": "npx tsx scripts/testHistoricalRecovery.ts",
     "migration:dry-run": "npx tsx scripts/dryRunMigration.ts",
     "bootstrap:dry-run": "npx tsx scripts/bootstrapAndMigrate.ts",

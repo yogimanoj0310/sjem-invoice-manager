@@ -17,7 +17,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
   items,
   isInterState,
   onChange,
-  maxItems,
+  maxItems = 20,
 }) => {
   const { services, companyDetails } = useBilling();
 
@@ -27,7 +27,9 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
   const handleAddItem = () => {
     const newItem: InvoiceItem = {
       id: 'item-' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5),
+      name: '',
       description: '',
+      productDescription: '',
       hsnSac: defaultHsn,
       quantity: 1,
       unit: 'Hours',
@@ -56,6 +58,10 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
       const selectedService = services.find((s) => s.id === value);
       if (selectedService) {
         current.description = selectedService.name;
+        current.name = selectedService.name;
+        if (selectedService.description) {
+          current.productDescription = selectedService.description;
+        }
         current.hsnSac = selectedService.hsnSac || defaultHsn;
         current.unit = selectedService.unit || 'Hours';
         current.rate = selectedService.rate || selectedService.defaultRate || 0;
@@ -100,7 +106,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
           <thead className="bg-neutral-50 text-neutral-600 uppercase font-semibold border-b border-neutral-200">
             <tr>
               <th className="p-3 w-12 text-center">#</th>
-              <th className="p-3 min-w-[220px]">Description / Machine</th>
+              <th className="p-3 min-w-[240px]">Particulars / Description</th>
               <th className="p-3 w-28">HSN/SAC</th>
               <th className="p-3 w-24">Vehicle No</th>
               <th className="p-3 w-20">Qty</th>
@@ -122,8 +128,8 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
             ) : (
               items.map((item, index) => (
                 <tr key={item.id || index} className="hover:bg-neutral-50/50">
-                  <td className="p-3 text-center text-neutral-400 font-mono">{index + 1}</td>
-                  <td className="p-3 space-y-1">
+                  <td className="p-3 text-center text-neutral-400 font-mono align-top">{index + 1}</td>
+                  <td className="p-3 space-y-1.5 align-top">
                     {services.length > 0 && (
                       <select
                         value={item.serviceId || ''}
@@ -138,15 +144,35 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                         ))}
                       </select>
                     )}
-                    <input
-                      type="text"
-                      placeholder="e.g. Excavator 20-Ton Rental / Earth Cutting"
-                      value={item.description}
-                      onChange={(e) => handleItemChange(index, 'description', e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-neutral-300 rounded-lg text-xs focus:ring-1 focus:ring-amber-500 outline-none"
-                    />
+                    <div>
+                      <input
+                        type="text"
+                        placeholder="Product / Service name *"
+                        value={item.description || item.name || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const updated = [...items];
+                          updated[index] = {
+                            ...updated[index],
+                            description: val,
+                            name: val,
+                          };
+                          onChange(updated);
+                        }}
+                        className="w-full px-2.5 py-1.5 border border-neutral-300 rounded-lg text-xs font-medium text-neutral-900 focus:ring-1 focus:ring-amber-500 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <textarea
+                        rows={2}
+                        placeholder="Description (optional details, specifications, etc.)"
+                        value={item.productDescription || ''}
+                        onChange={(e) => handleItemChange(index, 'productDescription', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-neutral-200 rounded-lg text-[11px] text-neutral-600 focus:ring-1 focus:ring-amber-500 outline-none resize-y"
+                      />
+                    </div>
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 align-top">
                     <input
                       type="text"
                       value={item.hsnSac}
@@ -154,7 +180,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                       className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-amber-500 outline-none"
                     />
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 align-top">
                     <input
                       type="text"
                       placeholder="KA-01-XX-1234"
@@ -163,7 +189,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                       className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-xs uppercase focus:ring-1 focus:ring-amber-500 outline-none"
                     />
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 align-top">
                     <input
                       type="number"
                       min="0.01"
@@ -173,7 +199,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                       className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-amber-500 outline-none"
                     />
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 align-top">
                     <select
                       value={item.unit}
                       onChange={(e) => handleItemChange(index, 'unit', e.target.value)}
@@ -189,7 +215,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                       <option value="Sq.Ft">Sq.Ft</option>
                     </select>
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 align-top">
                     <input
                       type="number"
                       min="0"
@@ -199,7 +225,7 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                       className="w-full px-2 py-1.5 border border-neutral-300 rounded-lg text-xs font-mono focus:ring-1 focus:ring-amber-500 outline-none text-right"
                     />
                   </td>
-                  <td className="p-3">
+                  <td className="p-3 align-top">
                     <select
                       value={item.gstRate}
                       onChange={(e) => handleItemChange(index, 'gstRate', parseFloat(e.target.value) || 0)}
@@ -212,13 +238,13 @@ export const InvoiceItemTable: React.FC<InvoiceItemTableProps> = ({
                       <option value="0">0%</option>
                     </select>
                   </td>
-                  <td className="p-3 text-right font-mono font-medium text-neutral-800">
+                  <td className="p-3 text-right font-mono font-medium text-neutral-800 align-top">
                     {formatCurrency(item.taxableAmount)}
                   </td>
-                  <td className="p-3 text-right font-mono font-bold text-amber-700">
+                  <td className="p-3 text-right font-mono font-bold text-amber-700 align-top">
                     {formatCurrency(item.totalAmount)}
                   </td>
-                  <td className="p-3 text-center">
+                  <td className="p-3 text-center align-top">
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(index)}

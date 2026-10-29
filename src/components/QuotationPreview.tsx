@@ -89,7 +89,14 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({ quotation, c
             <tr key={item.id || index}>
               <td className="p-2 text-center text-neutral-500 font-mono border-r border-neutral-300">{index + 1}</td>
               <td className="p-2 font-medium text-neutral-900 border-r border-neutral-300">
-                {item.description}
+                <div className="font-semibold text-neutral-900 leading-snug">
+                  {item.name || item.description}
+                </div>
+                {(item.productDescription || (item.name && item.description && item.name !== item.description)) && (
+                  <div className="text-[10px] text-neutral-600 font-normal mt-0.5 whitespace-pre-wrap leading-tight break-words">
+                    {item.productDescription || item.description}
+                  </div>
+                )}
                 {item.vehicleNumber && <span className="block text-[10px] text-neutral-500 font-mono">Vehicle: {item.vehicleNumber}</span>}
               </td>
               <td className="p-2 font-mono text-neutral-600 border-r border-neutral-300">{item.hsnSac || '9973'}</td>

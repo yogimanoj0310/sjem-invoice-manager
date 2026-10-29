@@ -61,7 +61,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoice, company
       </div>
 
       {/* A4 Tax Invoice Container */}
-      <div id={`invoice-a4-${invoice.id || 'preview'}`} className="bg-white p-8 md:p-10 rounded-2xl border border-neutral-300 shadow-lg print:shadow-none print:border-none print:p-0 max-w-4xl mx-auto text-neutral-900 text-xs">
+      <div id={`invoice-a4-${invoice.id || 'preview'}`} className="invoice-a4 bg-white p-8 md:p-10 rounded-2xl border border-neutral-300 shadow-lg print:shadow-none print:border-none print:p-0 max-w-4xl mx-auto text-neutral-900 text-xs">
         {/* Header Title */}
         <div className="text-center border-b-2 border-neutral-800 pb-3 mb-4">
           <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">GST Tax Invoice</span>
@@ -160,7 +160,14 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoice, company
               <tr key={item.id || index}>
                 <td className="p-2 text-center text-neutral-500 font-mono border-r border-neutral-300">{index + 1}</td>
                 <td className="p-2 font-medium text-neutral-900 border-r border-neutral-300">
-                  {item.description}
+                  <div className="font-semibold text-neutral-900 leading-snug">
+                    {item.name || item.description}
+                  </div>
+                  {(item.productDescription || (item.name && item.description && item.name !== item.description)) && (
+                    <div className="text-[10px] text-neutral-600 font-normal mt-0.5 whitespace-pre-wrap leading-tight break-words">
+                      {item.productDescription || item.description}
+                    </div>
+                  )}
                   {item.vehicleNumber && (
                     <span className="block text-[10px] text-neutral-500 font-mono">Reg: {item.vehicleNumber}</span>
                   )}
@@ -178,7 +185,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoice, company
         </table>
 
         {/* Tax Summary & Bank Details Section */}
-        <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="invoice-keep-together grid grid-cols-2 gap-4 mb-4">
           <div className="border border-neutral-300 rounded-lg p-3 space-y-2 bg-neutral-50/50">
             <span className="text-[10px] font-bold uppercase text-neutral-500 tracking-wider block">Bank Details for RTGS / NEFT / IMPS:</span>
             {(() => {

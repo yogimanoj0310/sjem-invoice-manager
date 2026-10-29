@@ -40,7 +40,7 @@ export function filterQuotationCustomer(customer: Partial<Customer> | undefined 
 }
 
 export const ALLOWED_ITEM_KEYS: Array<keyof InvoiceItem> = [
-  'id', 'serviceId', 'description', 'hsnSac', 'quantity', 'unit', 'rate',
+  'id', 'serviceId', 'name', 'description', 'productDescription', 'hsnSac', 'quantity', 'unit', 'rate',
   'taxableAmount', 'gstRate', 'cgstAmount', 'sgstAmount', 'igstAmount',
   'totalAmount', 'vehicleNumber', 'date',
 ];
@@ -92,7 +92,7 @@ const requiredCompanyFields = [
 ];
 
 const itemFields = [
-  'id', 'serviceId', 'description', 'hsnSac', 'quantity', 'unit', 'rate', 'taxableAmount',
+  'id', 'serviceId', 'name', 'description', 'productDescription', 'hsnSac', 'quantity', 'unit', 'rate', 'taxableAmount',
   'gstRate', 'cgstAmount', 'sgstAmount', 'igstAmount', 'totalAmount', 'vehicleNumber', 'date',
 ];
 const requiredItemFields = [
@@ -240,6 +240,8 @@ function validateItem(value: unknown, index: number, failures: string[]): void {
   numberRange(value.igstAmount, `${path}.igstAmount`, 0, 1000000000000, failures);
   numberRange(value.totalAmount, `${path}.totalAmount`, 0, 1000000000000, failures);
   optionalText(value, 'serviceId', path, 128, failures);
+  optionalText(value, 'name', path, 500, failures);
+  optionalText(value, 'productDescription', path, 2000, failures);
   optionalText(value, 'vehicleNumber', path, 64, failures);
   optionalText(value, 'date', path, 32, failures);
 }
@@ -267,8 +269,8 @@ function validateQuotationDocument(value: unknown, failures: string[]): void {
   boundedText(value.placeOfSupply, 'placeOfSupply', 200, failures);
   boundedText(value.placeOfSupplyCode, 'placeOfSupplyCode', 20, failures);
 
-  if (!Array.isArray(value.items) || value.items.length < 1 || value.items.length > 5) {
-    failures.push('items must be a list containing between 1 and 5 items');
+  if (!Array.isArray(value.items) || value.items.length < 1 || value.items.length > 20) {
+    failures.push('items must be a list containing between 1 and 20 items');
   } else {
     value.items.forEach((item, index) => validateItem(item, index, failures));
   }
@@ -379,8 +381,8 @@ export function getQuotationFormRequiredFieldFailures(data: NewQuotationData): s
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.quotationDate)) failures.push('Quotation date must use YYYY-MM-DD');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.validUntil)) failures.push('Valid-until date must use YYYY-MM-DD');
 
-  if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 5) {
-    failures.push('Add between 1 and 5 quotation items');
+  if (!Array.isArray(data.items) || data.items.length < 1 || data.items.length > 20) {
+    failures.push('Add between 1 and 20 quotation items');
   } else {
     data.items.forEach((item, index) => {
       requiredString(`Item ${index + 1} ID`, item.id, 128, true);
