@@ -13,6 +13,7 @@ import { CustomerSelector } from '../components/CustomerSelector';
 import { InvoiceItemTable } from '../components/InvoiceItemTable';
 import { InvoiceTotals } from '../components/InvoiceTotals';
 import { ArrowLeft, CalendarDays, FileCheck, Hash, MapPin, Save, Truck } from 'lucide-react';
+import { resolveQuotationTerms } from '../utils/bankAccounts';
 
 import { formatCompanyQuotationNumber, getFallbackNextSequence } from '../utils/companyNumbering';
 
@@ -52,11 +53,15 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
   const handlerInvocationCountRef = useRef(0);
   const [isSaving, setIsSaving] = useState(false);
   const defaultQtnPrefix = companyDetails.quotationPrefix || (activeCompanyId === 'mnts' ? 'MNTS' : 'SJEM');
+  const [quotationDate, setQuotationDate] = useState(existingQuotation?.quotationDate || getTodayDateString());
   const [quotationNumber, setQuotationNumber] = useState(() => (
     existingQuotation?.quotationNumber ||
-    formatCompanyQuotationNumber(defaultQtnPrefix, getFallbackNextSequence(quotations, activeCompanyId, 'quotation'))
+    formatCompanyQuotationNumber(
+      defaultQtnPrefix,
+      getFallbackNextSequence(quotations, activeCompanyId, 'quotation', existingQuotation?.quotationDate || getTodayDateString()),
+      existingQuotation?.quotationDate || getTodayDateString()
+    )
   ));
-  const [quotationDate, setQuotationDate] = useState(existingQuotation?.quotationDate || getTodayDateString());
   const [validUntil, setValidUntil] = useState(existingQuotation?.validUntil || getDateAfterDays(30));
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(() => (
     existingQuotation?.customer || quotationToDuplicate?.customer ||
@@ -75,8 +80,9 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
   const [workOrderNumber, setWorkOrderNumber] = useState(existingQuotation?.workOrderNumber || quotationToDuplicate?.workOrderNumber || '');
   const [notes, setNotes] = useState(existingQuotation?.notes ?? quotationToDuplicate?.notes ?? companyDetails.defaultNotes ?? '');
   const [termsAndConditions, setTermsAndConditions] = useState(
-    existingQuotation?.termsAndConditions ?? quotationToDuplicate?.termsAndConditions ?? companyDetails.termsAndConditions ?? ''
+    existingQuotation?.termsAndConditions ?? quotationToDuplicate?.termsAndConditions ?? resolveQuotationTerms(companyDetails)
   );
+  const [isTermsDirty, setIsTermsDirty] = useState(false);
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (existingQuotation) return existingQuotation.items.slice(0, 5);
     if (quotationToDuplicate) {
@@ -108,6 +114,11 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
   useEffect(() => {
     if (!selectedCustomer && customers.length > 0 && !quotationId) setSelectedCustomer(customers[0]);
   }, [customers, selectedCustomer, quotationId]);
+
+  useEffect(() => {
+    if (quotationId || duplicateQuotationId || isTermsDirty) return;
+    setTermsAndConditions(resolveQuotationTerms(companyDetails));
+  }, [companyDetails, quotationId, duplicateQuotationId, isTermsDirty]);
 
   useEffect(() => {
     if (previousInterStateRef.current === isInterState) return;
@@ -166,7 +177,7 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
       let assignedQuotationNumber = existingQuotation?.quotationNumber || quotationNumber;
       if (!quotationId && !duplicateQuotationId) {
         try {
-          assignedQuotationNumber = await allocateDocumentNumber('quotation', activeCompanyId);
+          assignedQuotationNumber = await allocateDocumentNumber('quotation', activeCompanyId, quotationDate);
         } catch {
           assignedQuotationNumber = quotationNumber;
         }
@@ -288,7 +299,17 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
         </div>
         <div>
           <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5 text-amber-600" />Quotation Date *</label>
-          <input required type="date" value={quotationDate} onChange={(event) => setQuotationDate(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
+          <input required type="date" value={quotationDate} onChange={(event) => {
+            const newDate = event.target.value;
+            setQuotationDate(newDate);
+            if (!quotationId && !duplicateQuotationId) {
+              setQuotationNumber(formatCompanyQuotationNumber(
+                defaultQtnPrefix,
+                getFallbackNextSequence(quotations, activeCompanyId, 'quotation', newDate),
+                newDate
+              ));
+            }
+          }} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
         </div>
         <div>
           <label className="block text-xs font-bold text-neutral-700 mb-1">Valid Until *</label>
@@ -345,7 +366,7 @@ export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, 
         </div>
         <div>
           <label className="block text-xs font-bold text-neutral-700 mb-1">Terms &amp; Conditions</label>
-          <textarea rows={3} value={termsAndConditions} onChange={(event) => setTermsAndConditions(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
+          <textarea rows={3} value={termsAndConditions} onChange={(event) => { setIsTermsDirty(true); setTermsAndConditions(event.target.value); }} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
         </div>
       </div>
 

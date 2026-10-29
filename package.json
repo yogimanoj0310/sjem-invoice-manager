@@ -1,4 +1,4 @@
-  {
+{
   "name": "react-example",
   "private": true,
   "version": "0.0.0",
@@ -13,6 +13,12 @@
     "test:dashboard": "npx tsx scripts/testDashboardQuotations.tsx",
     "test:phase2": "npx tsx scripts/testPhase2TypesAndMigration.ts",
     "test:phase4": "npx tsx scripts/testPhase4MultiCompany.ts",
+    "test:rollover": "npx tsx scripts/testFinancialYearRollover.ts",
+    "test:payments": "npx tsx scripts/testPaymentTrackingAndSharing.ts",
+    "test:reports": "npx tsx scripts/testAdvancedReports.ts",
+    "test:sidebar": "npx tsx scripts/testSidebarLayout.ts",
+    "test:bank-terms": "npx tsx scripts/testMultipleBankAccountsAndTerms.ts",
+    "test:recovery": "npx tsx scripts/testHistoricalRecovery.ts",
     "migration:dry-run": "npx tsx scripts/dryRunMigration.ts",
     "bootstrap:dry-run": "npx tsx scripts/bootstrapAndMigrate.ts",
     "test:rollback": "npx tsx scripts/testRollbackProcedure.ts"
@@ -26,7 +32,8 @@
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.4",
     "recharts": "^3.10.1",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

@@ -1,0 +1,1770 @@
+{
+  "sjem": [
+    {
+      "companyId": "sjem",
+      "sheetName": "DHANALAKSHMI BILL",
+      "invoiceNumber": null,
+      "rawDate": "12/10/2026",
+      "invoiceDate": "2026-10-12",
+      "customer": {
+        "name": "DHANALAKSHMI PRE ENGINEERED BUILDING SOLUTIONS",
+        "address": "PLOT NO 4,2-107/44/302,SSNIVAS,NOBLE ENCLAVE QUTHNULLAPUR,, RANGA REDDY,TELANGANA-500055",
+        "gstin": "",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "",
+        "accountNumber": "",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "JCB FOR HOURLY BASIS",
+          "additionalNotes": "[498.9*900] TOTAL : 498.9 HOURS",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 900.0,
+          "amount": 449010.0
+        },
+        {
+          "description": "ROAD ROLLER FOR MONTHLY RENT",
+          "additionalNotes": "[4 MONTHS 15 DAYS ]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 75000.0,
+          "amount": 337500.0
+        },
+        {
+          "description": "ROLLER DIESEL",
+          "additionalNotes": "[100 LITERS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 10000.0,
+          "amount": 10000.0
+        },
+        {
+          "description": "FARANA FOR DAY RENT",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 10000.0,
+          "amount": 10000.0
+        }
+      ],
+      "taxableAmount": 806510.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 806510.0,
+      "issues": [
+        "Missing invoice number"
+      ],
+      "classification": "REQUIRES_MANUAL_REVIEW"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "SRI SAI KARTHIK 024",
+      "invoiceNumber": "SJEM/26-27/024",
+      "rawDate": "03/10/2026",
+      "invoiceDate": "2026-10-03",
+      "customer": {
+        "name": "SRI SAIKARTHIK POWER PVT.LTD.",
+        "address": "PLAZA PRISTINE ACRES, PHASE-1, BLOCK 38,, FLOT NO:103, ROSE GARDEN STREET,, PERUMBAKKAM, CHENNAI-600100",
+        "gstin": "33ABCCS7879M1ZL",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS] [03/09/2026 TO 02/10/2026]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 115000.0
+        }
+      ],
+      "taxableAmount": 115000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 20700.0,
+      "roundOff": 0.0,
+      "grandTotal": 135700.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "JAYAM 023",
+      "invoiceNumber": "SJEM/26-27/023",
+      "rawDate": "30/09/2026",
+      "invoiceDate": "2026-09-30",
+      "customer": {
+        "name": "JAYAM MURALIMOHAN",
+        "address": "6/3/51/36,RAM NAGAR, ANANTAPUR,, ANANTAPUR, ANDHRA PRADESH- 515001.",
+        "gstin": "37AQHPM6797K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9632110699",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ NHAI WORK FOR SOMANDEPALLI] [AP39ND6099] [SEPTEMBER MONTH] [06/20206 TO 30/10/2026] [ 24 DAYS WORKING]",
+          "hsnSac": "84261200",
+          "quantity": 1.0,
+          "rate": 65000.0,
+          "amount": 52000.0
+        }
+      ],
+      "taxableAmount": 52000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 4680.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 4680.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 61360.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "JMR 022",
+      "invoiceNumber": "SJEM/26-27/022",
+      "rawDate": "24/09/2026",
+      "invoiceDate": "2026-09-24",
+      "customer": {
+        "name": "JMR INFRA",
+        "address": "PLOT NO B-40 JUBLIEE HILLS ,B- JOURNALIST, COLONY HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AASFJ6765H1ZO",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 16 M/T  FOR MONTHLY RENT",
+          "additionalNotes": "[ 24/08/2026 TO 23/09/2026] [AP40MB2646]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 90000.0,
+          "amount": 90000.0
+        }
+      ],
+      "taxableAmount": 90000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 16200.0,
+      "roundOff": 0.0,
+      "grandTotal": 106200.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "APMMS 021",
+      "invoiceNumber": "SJEM/25-26/021",
+      "rawDate": "10/09/2026",
+      "invoiceDate": "2026-09-10",
+      "customer": {
+        "name": "APMMS ENTERPRISE PRIVATE LIMITED.",
+        "address": "SURVEY NO 353-2A2, NH 44, GUTTURU,, PENUKONDA[M] SRI SATHYA SAI [D] ,ANDHRA PRADESH-515164.",
+        "gstin": "37AAQCA0471J1ZF",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "JCB FOR HOURLY BASIS",
+          "additionalNotes": "[3.3* 1200]",
+          "hsnSac": "9973",
+          "quantity": 3.3,
+          "rate": 1200.0,
+          "amount": 3960.0
+        },
+        {
+          "description": "TRACTOR FOR RENT",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 2000.0,
+          "amount": 2000.0
+        }
+      ],
+      "taxableAmount": 5960.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 536.4,
+      "sgstRate": 9.0,
+      "sgstAmount": 536.4,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": -0.8,
+      "grandTotal": 7032.0,
+      "issues": [
+        "FY mismatch: Date 2026-09-10 is FY 26-27, but Invoice No has 25-26"
+      ],
+      "classification": "REQUIRES_MANUAL_REVIEW"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "JAYAM 020",
+      "invoiceNumber": "SJEM/26-27/020",
+      "rawDate": "05/09/2026",
+      "invoiceDate": "2026-09-05",
+      "customer": {
+        "name": "JAYAM MURALIMOHAN",
+        "address": "6/3/51/36,RAM NAGAR, ANANTAPUR,, ANANTAPUR, ANDHRA PRADESH- 515001.",
+        "gstin": "37AQHPM6797K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9632110699",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ NHAI WORK FOR SOMANDEPALLI] [AP39HD4802] [AUGUST MONTH]",
+          "hsnSac": "84261200",
+          "quantity": 1.0,
+          "rate": 65000.0,
+          "amount": 65000.0
+        }
+      ],
+      "taxableAmount": 65000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 5850.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 5850.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 76700.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "SRI SAI KARTHIK 019",
+      "invoiceNumber": "SJEM/26-27/019",
+      "rawDate": "04/09/2026",
+      "invoiceDate": "2026-09-04",
+      "customer": {
+        "name": "SRI SAIKARTHIK POWER PVT.LTD.",
+        "address": "PLAZA PRISTINE ACRES, PHASE-1, BLOCK 38,, FLOT NO:103, ROSE GARDEN STREET,, PERUMBAKKAM, CHENNAI-600100",
+        "gstin": "33ABCCS7879M1ZL",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 115000.0
+        },
+        {
+          "description": "SUNDAY WORK",
+          "additionalNotes": "[09/08/2026 & 23/08/2026]",
+          "hsnSac": "9973",
+          "quantity": 2.0,
+          "rate": 4423.0,
+          "amount": 8846.0
+        },
+        {
+          "description": "OVER TIME",
+          "additionalNotes": "[552*26]",
+          "hsnSac": "9973",
+          "quantity": 26.0,
+          "rate": 552.0,
+          "amount": 14352.0
+        }
+      ],
+      "taxableAmount": 138198.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 24875.64,
+      "roundOff": -0.64,
+      "grandTotal": 163073.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "ANANTHA TECH 018",
+      "invoiceNumber": "SJEM/26-27/018",
+      "rawDate": "14/08/2026",
+      "invoiceDate": "2026-08-14",
+      "customer": {
+        "name": "ANATA TECH PRIVATE LIMITED.",
+        "address": "SURVEY NO.410/2 , MUNIMADUGU VILLAGE, PENUKONDA[M] SRI SATHYA SAI [D] ,ANDHRA PRADESH-515164.",
+        "gstin": "37AASCA5160G1ZG",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "SAFTIC TANK",
+          "additionalNotes": "[5 TRIPS] [SEWAGE WATER LIFTIING ]",
+          "hsnSac": "999412",
+          "quantity": 5.0,
+          "rate": 1000.0,
+          "amount": 5000.0
+        }
+      ],
+      "taxableAmount": 5000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 450.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 450.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 5900.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "ANANTHA TECH 017",
+      "invoiceNumber": "SJEM/26-27/017",
+      "rawDate": "13/08/2026",
+      "invoiceDate": "2026-08-13",
+      "customer": {
+        "name": "ANATA TECH PRIVATE LIMITED.",
+        "address": "SURVEY NO.410/2 , MUNIMADUGU VILLAGE, PENUKONDA[M] SRI SATHYA SAI [D] ,ANDHRA PRADESH-515164.",
+        "gstin": "37AASCA5160G1ZG",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "SAFTIC TANK",
+          "additionalNotes": "[3 TRIPS] [SEWAGE WATER LIFTIING ]",
+          "hsnSac": "999412",
+          "quantity": 3.0,
+          "rate": 1000.0,
+          "amount": 3000.0
+        }
+      ],
+      "taxableAmount": 3000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 270.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 270.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 3540.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "GAINT 016",
+      "invoiceNumber": "SJEM/26-27/016",
+      "rawDate": "12/08/2026",
+      "invoiceDate": "2026-08-12",
+      "customer": {
+        "name": "Gaint Engineering Private Limited.",
+        "address": "D No: 3626-10, Varjala Peta, Penukonda,, Ananthapuram, Andhra Pradesh-515110.",
+        "gstin": "37AAECG9702C1ZS",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "ROAD ROLLER  FOR DAY RENT",
+          "additionalNotes": "[5000 Rent, Diesel 5000, Transport-2000 Driver Beta 500]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 12500.0,
+          "amount": 12500.0
+        }
+      ],
+      "taxableAmount": 12500.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 1125.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 1125.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 14750.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "ANANTHA TECH 015",
+      "invoiceNumber": "SJEM/25-26/015",
+      "rawDate": "10/08/2025",
+      "invoiceDate": "2025-08-10",
+      "customer": {
+        "name": "ANATA TECH PRIVATE LIMITED.",
+        "address": "SURVEY NO.410/2 , MUNIMADUGU VILLAGE, PENUKONDA[M] SRI SATHYA SAI [D] ,ANDHRA PRADESH-515164.",
+        "gstin": "37AASCA5160G1ZG",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "SAFTIC TANK",
+          "additionalNotes": "[FIVE TRIP] [SEWAGE WATER LIFTIING ]",
+          "hsnSac": "9973",
+          "quantity": 5.0,
+          "rate": 1000.0,
+          "amount": 5000.0
+        }
+      ],
+      "taxableAmount": 5000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 450.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 450.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 5900.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "TECHNO 014",
+      "invoiceNumber": "SJEM/26-27/014",
+      "rawDate": "08/08/2026",
+      "invoiceDate": "2026-08-08",
+      "customer": {
+        "name": "TECHNO  FIRE SAFETY SYSTEMS LLP",
+        "address": "Plot no. B-8/P, Road no.2, HAL Raghavendra colony, Suchitra, HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AAYFT9490K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 16 M/T  FOR DAY RENT",
+          "additionalNotes": "[06/08/2026 ] [AP40MB2646]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 7000.0,
+          "amount": 7000.0
+        }
+      ],
+      "taxableAmount": 7000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 1260.0,
+      "roundOff": 0.0,
+      "grandTotal": 8260.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "HYUNDAI ENGENEERING  013",
+      "invoiceNumber": "SJEM/26-27/013",
+      "rawDate": "30/07/2026",
+      "invoiceDate": "2026-07-30",
+      "customer": {
+        "name": "HYUNDAI ENGINEERING INDIA PVT.LTD",
+        "address": "635/D ,1st floor,opp DSP Office ,NH 7,, Penukonda,Atp (D) AP-515110",
+        "gstin": "37AAECA1527D2Z4",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR HOURS",
+          "additionalNotes": "[4Hours*1500] Rain water pond #1- pump #1 inspection work will carried out on or before 1. pump will be removed from the pond for inspection. 2. pump suction will be checked and cleaning. 3. cable kit will be checked. 4.pump will be reinstalled in the pond after completion of the inspection.",
+          "hsnSac": "9973",
+          "quantity": 4.0,
+          "rate": 1500.0,
+          "amount": 6000.0
+        }
+      ],
+      "taxableAmount": 6000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 540.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 540.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 7080.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "HYUNDAI ENGENEERING  012",
+      "invoiceNumber": "SJEM/26-27/012",
+      "rawDate": "30/07/2026",
+      "invoiceDate": "2026-07-30",
+      "customer": {
+        "name": "HYUNDAI ENGINEERING INDIA PVT.LTD",
+        "address": "635/D ,1st floor,opp DSP Office ,NH 7,, Penukonda,Atp (D) AP-515110",
+        "gstin": "37AAECA1527D2Z4",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR Day Rent",
+          "additionalNotes": "[ Sewage collection pond #1 - pump#1 inspection work was completed on 15/07/2026 time 9:30am  to 6:00pm ] pump removed from the pond for inspection Damaged cable repalced. pump re installed and put back position.",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 8000.0,
+          "amount": 8000.0
+        }
+      ],
+      "taxableAmount": 8000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 720.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 720.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 9440.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "HYUNDAI ENGENEERING 011 ",
+      "invoiceNumber": "SJEM/26-27/011",
+      "rawDate": "23/07/2026",
+      "invoiceDate": "2026-07-23",
+      "customer": {
+        "name": "HYUNDAI ENGINEERING INDIA PVT.LTD",
+        "address": "635/D ,1st floor,opp DSP Office ,NH 7,, Penukonda,Atp (D) AP-515110",
+        "gstin": "37AAECA1527D2Z4",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR HOURS",
+          "additionalNotes": "[4Hours*1500] [ Removal and installation of sewage pump Sewage collection pond #1 [Assembly] pump# 3 remove from pond and install to sewage collection pond #2 for pump#1 ]",
+          "hsnSac": "9973",
+          "quantity": 4.0,
+          "rate": 1500.0,
+          "amount": 6000.0
+        }
+      ],
+      "taxableAmount": 6000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 540.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 540.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 7080.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "TECHNO 010",
+      "invoiceNumber": "SJEM/26-27/010",
+      "rawDate": "09/07/2026",
+      "invoiceDate": "2026-07-09",
+      "customer": {
+        "name": "TECHNO  FIRE SAFETY SYSTEMS LLP",
+        "address": "Plot no. B-8/P, Road no.2, HAL Raghavendra colony, Suchitra, HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AAYFT9490K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ 09 WORKING DAYS] [ 4423*9] [27/06/2026 to 07/07/2026] [AP39ND6099]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 39807.0
+        },
+        {
+          "description": "HYDRA FOR DAY RENT",
+          "additionalNotes": "[01/07/2026 to 02/07/2026] [AP40MB2646]",
+          "hsnSac": "9973",
+          "quantity": 2.0,
+          "rate": 7000.0,
+          "amount": 14000.0
+        }
+      ],
+      "taxableAmount": 53807.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 9685.26,
+      "roundOff": -0.26,
+      "grandTotal": 63492.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "APMMS 009",
+      "invoiceNumber": "SJEM/25-26/009",
+      "rawDate": "29/06/2026",
+      "invoiceDate": "2026-06-29",
+      "customer": {
+        "name": "APMMS ENTERPRISE PRIVATE LIMITED.",
+        "address": "SURVEY NO 353-2A2, NH 44, GUTTURU,, PENUKONDA[M] SRI SATHYA SAI [D] ,ANDHRA PRADESH-515164.",
+        "gstin": "37AAQCA0471J1ZF",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "ROAD ROLLER FOR  RENT",
+          "additionalNotes": "[TRANSPORT, DIESEL & DRIVER BATTA]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 24000.0,
+          "amount": 24000.0
+        }
+      ],
+      "taxableAmount": 24000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 2160.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 2160.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 28320.0,
+      "issues": [
+        "FY mismatch: Date 2026-06-29 is FY 26-27, but Invoice No has 25-26"
+      ],
+      "classification": "REQUIRES_MANUAL_REVIEW"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "TECHNO 008",
+      "invoiceNumber": "SJEM/26-27/008",
+      "rawDate": "27/06/2026",
+      "invoiceDate": "2026-06-27",
+      "customer": {
+        "name": "TECHNO  FIRE SAFETY SYSTEMS LLP",
+        "address": "Plot no. B-8/P, Road no.2, HAL Raghavendra colony, Suchitra, HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AAYFT9490K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS] 24 DAY SHIFTS 2 NIGHT WORKS [30/05/2026 TO 26/06/2026]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 115000.0
+        },
+        {
+          "description": "HYDRA FOR DAY RENT",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 7000.0,
+          "amount": 7000.0
+        }
+      ],
+      "taxableAmount": 122000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 21960.0,
+      "roundOff": 0.0,
+      "grandTotal": 143960.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "TECHNO 007",
+      "invoiceNumber": "SJEM/26-27/007",
+      "rawDate": "07/06/2026",
+      "invoiceDate": "2026-06-07",
+      "customer": {
+        "name": "TECHNO  FIRE SAFETY SYSTEMS LLP",
+        "address": "Plot no. B-8/P, Road no.2, HAL Raghavendra colony, Suchitra, HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AAYFT9490K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS] [4230*23]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 110000.0,
+          "amount": 97290.0
+        }
+      ],
+      "taxableAmount": 97290.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 17512.2,
+      "roundOff": -0.2,
+      "grandTotal": 114802.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "CASH BILL",
+      "invoiceNumber": "SJEM",
+      "rawDate": "05/06/2026",
+      "invoiceDate": "2026-06-05",
+      "customer": {
+        "name": "REYNADU FARMS",
+        "address": "Cholemarri , Chinnamanthur ,, Andhra Pradesh - 515124",
+        "gstin": "",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "",
+        "accountNumber": "",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA FOR DAY RENT",
+          "additionalNotes": "[8 DAYS (8500*8=68000)]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 68000.0,
+          "amount": 68000.0
+        },
+        {
+          "description": "Overtime [1000*4]",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 4000.0,
+          "amount": 4000.0
+        }
+      ],
+      "taxableAmount": 72000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 72000.0,
+      "issues": [
+        "Incomplete/un-sequenced invoice number: SJEM"
+      ],
+      "classification": "REQUIRES_MANUAL_REVIEW"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "POWERTRAC 006",
+      "invoiceNumber": "SJEM/26-27/006",
+      "rawDate": "06/06/2026",
+      "invoiceDate": "2026-06-06",
+      "customer": {
+        "name": "POWERTRAC ENGG PVT LTD.",
+        "address": "No. 234, I Floor, Royapettah High Rd, Rangaiah Garden,, Mylapore, Chennai, Tamil Nadu- 600004",
+        "gstin": "33AAACP5531A1Z4",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 130000.0,
+          "amount": 130000.0
+        },
+        {
+          "description": "SUNDAY WORK",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 2.0,
+          "rate": 5000.0,
+          "amount": 10000.0
+        }
+      ],
+      "taxableAmount": 140000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 25200.0,
+      "roundOff": 0.0,
+      "grandTotal": 165200.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "SRI SAI KARTHIK 005",
+      "invoiceNumber": "SJEM/26-27/005",
+      "rawDate": "31/05/2026",
+      "invoiceDate": "2026-05-31",
+      "customer": {
+        "name": "SRI SAIKARTHIK POWER PVT.LTD.",
+        "address": "PLAZA PRISTINE ACRES, PHASE-1, BLOCK 38,, FLOT NO:103, ROSE GARDEN STREET,, PERUMBAKKAM, CHENNAI-600100",
+        "gstin": "33ABCCS7879M1ZL",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 115000.0
+        },
+        {
+          "description": "SUNDAY WORK",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 3.0,
+          "rate": 4423.0,
+          "amount": 13269.0
+        },
+        {
+          "description": "FARANA FOR MONTHLY RENT",
+          "additionalNotes": "[15 DAYS WORKING]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 57500.0,
+          "amount": 57500.0
+        }
+      ],
+      "taxableAmount": 185769.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 33438.42,
+      "roundOff": -0.42,
+      "grandTotal": 219207.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "PINACLE 004",
+      "invoiceNumber": "SJEM/25-26/04",
+      "rawDate": "31/05/2025",
+      "invoiceDate": "2025-05-31",
+      "customer": {
+        "name": "PINACLE ENTERPRIES",
+        "address": "5/54,BESIDE CANAR BANK,AMMAVARIPALLI,, PENUKONDA[M]ANANTAPUR ,ANDHRA PRADESH-515110 .",
+        "gstin": "37BHYPT6745H1ZA",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA FOR DAY RENT WITH MAN BASKET",
+          "additionalNotes": "[PER SHIFT 8000*11 SHIFTS]",
+          "hsnSac": "9973",
+          "quantity": 11.0,
+          "rate": 8000.0,
+          "amount": 88000.0
+        },
+        {
+          "description": "FARANA FOR HOURLY BASIS MOBIS",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 3000.0,
+          "amount": 3000.0
+        }
+      ],
+      "taxableAmount": 91000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 8190.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 8190.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 107380.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "TECHNO 003",
+      "invoiceNumber": "SJEM/26-27/003",
+      "rawDate": "29/05/2026",
+      "invoiceDate": "2026-05-29",
+      "customer": {
+        "name": "TECHNO  FIRE SAFETY SYSTEMS LLP",
+        "address": "Plot no. B-8/P, Road no.2, HAL Raghavendra colony, Suchitra, HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AAYFT9490K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 105000.0,
+          "amount": 105000.0
+        }
+      ],
+      "taxableAmount": 105000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 18900.0,
+      "roundOff": 0.0,
+      "grandTotal": 123900.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "TECHNO 002",
+      "invoiceNumber": "SJEM/26-27/002",
+      "rawDate": "08/05/2026",
+      "invoiceDate": "2026-05-08",
+      "customer": {
+        "name": "TECHNO  FIRE SAFETY SYSTEMS LLP",
+        "address": "Plot no. B-8/P, Road no.2, HAL Raghavendra colony, Suchitra, HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AAYFT9490K1ZX",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 105000.0,
+          "amount": 105000.0
+        },
+        {
+          "description": "OVER TIME",
+          "additionalNotes": "[4038*2]",
+          "hsnSac": "9973",
+          "quantity": 2.0,
+          "rate": 4038.0,
+          "amount": 8076.0
+        }
+      ],
+      "taxableAmount": 113076.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 20353.68,
+      "roundOff": -0.68,
+      "grandTotal": 133429.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "sjem",
+      "sheetName": "SRI SAI KARTHIK 001",
+      "invoiceNumber": "SJEM/26-27/001",
+      "rawDate": "15/04/2026",
+      "invoiceDate": "2026-04-15",
+      "customer": {
+        "name": "SRI SAIKARTHIK POWER PVT.LTD.",
+        "address": "PLAZA PRISTINE ACRES, PHASE-1, BLOCK 38,, FLOT NO:103, ROSE GARDEN STREET,, PERUMBAKKAM, CHENNAI-600100",
+        "gstin": "33ABCCS7879M1ZL",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "SAI JYOTHI EARTH MOVERS",
+        "address": "# 4/12, MAIN BAZAR, GUTTURU[ V ], PENUKONDA MANDAL,",
+        "gstin": "37AJAPA1900C1Z8",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 . 9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100006101",
+        "ifscCode": "KARB0000691",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA MONTHLY RENT",
+          "additionalNotes": "[ 26 WORKING DAYS]",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 115000.0
+        }
+      ],
+      "taxableAmount": 115000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 20700.0,
+      "roundOff": 0.0,
+      "grandTotal": 135700.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    }
+  ],
+  "mnts": [
+    {
+      "companyId": "mnts",
+      "sheetName": "SRI SAI KARTHIK 008",
+      "invoiceNumber": "MNTS/26-27/008",
+      "rawDate": "24/10/2026",
+      "invoiceDate": "2026-10-24",
+      "customer": {
+        "name": "SRI SAIKARTHIK POWER PVT.LTD.",
+        "address": "PLAZA PRISTINE ACRES, PHASE-1, BLOCK 38,, FLOT NO:103, ROSE GARDEN STREET,, PERUMBAKKAM, CHENNAI-600100",
+        "gstin": "33ABCCS7879M1ZL",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 ,9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA14M/T & FARANA F15",
+          "additionalNotes": "MONTHLY RENT",
+          "hsnSac": "84261200",
+          "quantity": 1.0,
+          "rate": 115000.0,
+          "amount": 115000.0
+        },
+        {
+          "description": "HYDRA AND FARANA TRANSPORT",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 1.0,
+          "rate": 10000.0,
+          "amount": 10000.0
+        }
+      ],
+      "taxableAmount": 125000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 22500.0,
+      "roundOff": 0.0,
+      "grandTotal": 147500.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JMR INFRA007",
+      "invoiceNumber": "MNTS/26-27/007",
+      "rawDate": "24/10/2026",
+      "invoiceDate": "2026-10-24",
+      "customer": {
+        "name": "JMR INFRA",
+        "address": "PLOT NO B-40 JUBLIEE HILLS ,B- JOURNALIST, COLONY HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AASFJ6765H1ZO",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 ,9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 16M/T FOR MONTHLY RENT",
+          "additionalNotes": "[24/09/2026 TO 23/10/2026] [AP40MB2646]",
+          "hsnSac": "84261200",
+          "quantity": 1.0,
+          "rate": 90000.0,
+          "amount": 90000.0
+        }
+      ],
+      "taxableAmount": 90000.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 16200.0,
+      "roundOff": 0.0,
+      "grandTotal": 106200.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JMR INFRA006",
+      "invoiceNumber": "MNTS/26-27/006",
+      "rawDate": "07/10/2026",
+      "invoiceDate": "2026-10-07",
+      "customer": {
+        "name": "JMR INFRA",
+        "address": "PLOT NO B-40 JUBLIEE HILLS ,B- JOURNALIST, COLONY HYDERABAD, TELANGANA-500067.",
+        "gstin": "36AASFJ6765H1ZO",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 ,9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "FARANA F15 FOR MONTHLY  RENT",
+          "additionalNotes": "[03/09/2026 TO 02/10/2026]",
+          "hsnSac": "84261200",
+          "quantity": 1.0,
+          "rate": 125000.0,
+          "amount": 125000.0
+        },
+        {
+          "description": "FARANA F15 FOR MONTHLY  RENT",
+          "additionalNotes": "[03/10/2026 & 04/10/2026] [4166*2]",
+          "hsnSac": "9973",
+          "quantity": 2.0,
+          "rate": 4166.0,
+          "amount": 8332.0
+        }
+      ],
+      "taxableAmount": 133332.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 18.0,
+      "igstAmount": 23999.76,
+      "roundOff": -0.76,
+      "grandTotal": 157331.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JHAJHARIA 005 ",
+      "invoiceNumber": "MNTS/26-27/005",
+      "rawDate": "07/10/2026",
+      "invoiceDate": "2026-10-07",
+      "customer": {
+        "name": "JHAJHARIA NIRMAN LIMITED.",
+        "address": "340-4,VAJRALAPETA, PENUKONDA,, SRI SATHYASAI ,ANDHRA PRADESH-515110",
+        "gstin": "37AABCJ9891J1ZV",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 .",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA FOR DAY RENT",
+          "additionalNotes": "[NS GATE 02/10/2026]",
+          "hsnSac": "84461200",
+          "quantity": 1.0,
+          "rate": 7500.0,
+          "amount": 7500.0
+        }
+      ],
+      "taxableAmount": 7500.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 675.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 675.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 8850.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JHAJHARIA 004",
+      "invoiceNumber": "MNTS/26-27/004",
+      "rawDate": "07/10/2026",
+      "invoiceDate": "2026-10-07",
+      "customer": {
+        "name": "JHAJHARIA NIRMAN LIMITED.",
+        "address": "340-4,VAJRALAPETA, PENUKONDA,, SRI SATHYASAI ,ANDHRA PRADESH-515110",
+        "gstin": "37AABCJ9891J1ZV",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 .",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "JCB RENT FOR HOURLY BASIS",
+          "additionalNotes": "[ 5 DAYS] [22/09/2026 & 23/09/2026 NS GATE] [26/09/2026 & 27/09/2026 PENUKONDA] [07/10/2026 ns gate]",
+          "hsnSac": "997319",
+          "quantity": 34.0,
+          "rate": 1100.0,
+          "amount": 37400.0
+        }
+      ],
+      "taxableAmount": 37400.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 3366.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 3366.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 44132.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JHAJHARIA 003",
+      "invoiceNumber": "MNTS/26-27/003",
+      "rawDate": "20/09/2026",
+      "invoiceDate": "2026-09-20",
+      "customer": {
+        "name": "JHAJHARIA NIRMAN LIMITED.",
+        "address": "340-4,VAJRALAPETA, PENUKONDA,, SRI SATHYASAI ,ANDHRA PRADESH-515110",
+        "gstin": "37AABCJ9891J1ZV",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 .",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "JCB RENT FOR HOURLY BASIS",
+          "additionalNotes": "[ 4 DAYS] [16/09/2026 TO 19/09/2026]",
+          "hsnSac": "9973",
+          "quantity": 21.6,
+          "rate": 1100.0,
+          "amount": 23760.0
+        }
+      ],
+      "taxableAmount": 23760.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 2138.4,
+      "sgstRate": 9.0,
+      "sgstAmount": 2138.4,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": -0.8,
+      "grandTotal": 28036.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JHAJHARIA 002",
+      "invoiceNumber": "MNTS/26-27/002",
+      "rawDate": "06/07/2026",
+      "invoiceDate": "2026-07-06",
+      "customer": {
+        "name": "JHAJHARIA NIRMAN LIMITED.",
+        "address": "340-4,VAJRALAPETA, PENUKONDA,, SRI SATHYASAI ,ANDHRA PRADESH-515110",
+        "gstin": "37AABCJ9891J1ZV",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 .",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR DAY RENT",
+          "additionalNotes": "[10 DAYS] [AP39HD4802] [AP39ND6099]",
+          "hsnSac": "84261200",
+          "quantity": 10.0,
+          "rate": 7500.0,
+          "amount": 75000.0
+        },
+        {
+          "description": "HYDRA 14M/T FOR HOUR BASIS",
+          "additionalNotes": "[2 HOURS]",
+          "hsnSac": "9973",
+          "quantity": 2.0,
+          "rate": 1500.0,
+          "amount": 3000.0
+        }
+      ],
+      "taxableAmount": 78000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 7020.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 7020.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 92040.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "RAYNADU (2)",
+      "invoiceNumber": "MNTS/26-27/09",
+      "rawDate": null,
+      "invoiceDate": null,
+      "customer": {
+        "name": "REYNADU FARMS",
+        "address": "Cholemarri , Chinnamanthur ,, Andhra Pradesh - 515124",
+        "gstin": "",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9187626273.",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "9992505082852501",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "ROAD ROLLER",
+          "additionalNotes": "[4 DAYS]",
+          "hsnSac": "9973",
+          "quantity": 4.0,
+          "rate": 6000.0,
+          "amount": 24000.0
+        },
+        {
+          "description": "DRIVER BATTA",
+          "additionalNotes": "",
+          "hsnSac": "9973",
+          "quantity": 4.0,
+          "rate": 300.0,
+          "amount": 1200.0
+        }
+      ],
+      "taxableAmount": 25200.0,
+      "cgstRate": 0.0,
+      "cgstAmount": 0.0,
+      "sgstRate": 0.0,
+      "sgstAmount": 0.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 25200.0,
+      "issues": [
+        "Missing or unparseable invoice date"
+      ],
+      "classification": "REQUIRES_MANUAL_REVIEW"
+    },
+    {
+      "companyId": "mnts",
+      "sheetName": "JHAJHARIA 001",
+      "invoiceNumber": "MNTS/26-27/001",
+      "rawDate": "31/05/2026",
+      "invoiceDate": "2026-05-31",
+      "customer": {
+        "name": "JHAJHARIA NIRMAN LIMITED.",
+        "address": "340-4,VAJRALAPETA, PENUKONDA,, SRI SATHYASAI ,ANDHRA PRADESH-515110",
+        "gstin": "37AABCJ9891J1ZV",
+        "phone": "",
+        "state": "",
+        "stateCode": ""
+      },
+      "companySnapshot": {
+        "name": "M N TRADING AND SERVICES",
+        "address": "D NO:3-149C, GUTTURU,  PENUKONDA MANDAL,",
+        "gstin": "37AFDPN0100J1ZW",
+        "phone": "SATYA SAI DIST.AP.-515164. CELL:-9959470537 .",
+        "bankName": "Karnataka Bank",
+        "accountNumber": "6912000100024901",
+        "ifscCode": "",
+        "branch": ""
+      },
+      "items": [
+        {
+          "description": "HYDRA 14 M/T FOR DAY RENT",
+          "additionalNotes": "[4 DAYS] [AP39HD4802]",
+          "hsnSac": "84261200",
+          "quantity": 4.0,
+          "rate": 7500.0,
+          "amount": 30000.0
+        }
+      ],
+      "taxableAmount": 30000.0,
+      "cgstRate": 9.0,
+      "cgstAmount": 2700.0,
+      "sgstRate": 9.0,
+      "sgstAmount": 2700.0,
+      "igstRate": 0.0,
+      "igstAmount": 0.0,
+      "roundOff": 0.0,
+      "grandTotal": 35400.0,
+      "issues": [],
+      "classification": "ELIGIBLE"
+    }
+  ]
+}

@@ -86,17 +86,33 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
     quotationsError,
     customers,
     services,
+    getInvoicePaymentSummary,
   } = useBilling();
 
-  const totalInvoiced = invoices.reduce((acc, inv) => acc + (inv.grandTotal || 0), 0);
-  const totalGst = invoices.reduce((acc, inv) => acc + (inv.totalGstAmount || 0), 0);
-  const pendingInvoices = invoices.filter((inv) => inv.status === 'pending');
-  const pendingAmount = pendingInvoices.reduce((acc, inv) => acc + (inv.grandTotal || 0), 0);
-  const paidInvoices = invoices.filter((inv) => inv.status === 'paid');
-  const paidAmount = paidInvoices.reduce((acc, inv) => acc + (inv.grandTotal || 0), 0);
+  // Official issued invoices (draft/review records strictly excluded from outward revenue & customer receivables)
+  const officialInvoices = invoices.filter((inv) => inv.status !== 'draft');
+  const totalInvoiced = officialInvoices.reduce((acc, inv) => acc + (inv.grandTotal || 0), 0);
+  const totalGst = officialInvoices.reduce((acc, inv) => acc + (inv.totalGstAmount || 0), 0);
+
+  // Compute pending receivables from verified invoice balances (excluding drafts)
+  const invoiceSummaries = officialInvoices.map((inv) => ({
+    invoice: inv,
+    summary: typeof getInvoicePaymentSummary === 'function'
+      ? getInvoicePaymentSummary(inv.id)
+      : {
+          totalPaid: inv.status === 'paid' ? (inv.grandTotal || 0) : 0,
+          outstandingBalance: inv.status === 'paid' ? 0 : (inv.grandTotal || 0),
+          paymentStatus: (inv.status === 'paid' ? 'paid' : 'unpaid') as any,
+          isOverdue: false,
+          displayStatus: (inv.status || 'unpaid') as any,
+          payments: [],
+        },
+  }));
+  const pendingAmount = invoiceSummaries.reduce((acc, { summary }) => acc + summary.outstandingBalance, 0);
+  const pendingCount = invoiceSummaries.filter(({ summary }) => summary.outstandingBalance > 0).length;
 
   const recentInvoices = [...invoices]
-    .sort((a, b) => new Date(b.invoiceDate).getTime() - new Date(a.invoiceDate).getTime())
+    .sort((a, b) => new Date(b.invoiceDate || 0).getTime() - new Date(a.invoiceDate || 0).getTime())
     .slice(0, 5);
 
   const recentQuotations = [...quotations]
@@ -136,7 +152,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         <StatCard
           title="Total Billed Revenue"
           value={formatCurrency(totalInvoiced)}
-          subtitle={`${invoices.length} invoices generated`}
+          subtitle={`${officialInvoices.length} official invoice${officialInvoices.length !== 1 ? 's' : ''}`}
           icon={IndianRupee}
           color="amber"
         />
@@ -150,7 +166,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         <StatCard
           title="Pending Receivables"
           value={formatCurrency(pendingAmount)}
-          subtitle={`${pendingInvoices.length} unpaid invoices`}
+          subtitle={`${pendingCount} unpaid / pending balance`}
           icon={Clock}
           color="rose"
         />
@@ -236,16 +252,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 {recentInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-neutral-50/70 transition-colors">
                     <td className="p-3.5 font-mono font-bold text-neutral-900">
-                      {inv.invoiceNumber}
+                      {inv.invoiceNumber || <span className="text-amber-700 italic font-sans font-normal text-[11px]">Unnumbered (Review)</span>}
                     </td>
                     <td className="p-3.5 text-neutral-600">
-                      {formatDate(inv.invoiceDate)}
+                      {formatDate(inv.invoiceDate) || <span className="text-amber-700 italic font-sans font-normal text-[11px]">No Date (Review)</span>}
                     </td>
                     <td className="p-3.5 font-medium text-neutral-800">
                       {inv.customer?.companyName || inv.customer?.name || 'Customer'}
                     </td>
                     <td className="p-3.5">
-                      <StatusBadge status={inv.status} />
+                      <StatusBadge status={typeof getInvoicePaymentSummary === 'function' ? getInvoicePaymentSummary(inv.id).displayStatus : inv.status} />
                     </td>
                     <td className="p-3.5 text-right font-mono text-neutral-700">
                       {formatCurrency(inv.taxableAmount)}

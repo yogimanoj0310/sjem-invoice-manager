@@ -181,13 +181,30 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoice, company
         <div className="grid grid-cols-2 gap-4 mb-4">
           <div className="border border-neutral-300 rounded-lg p-3 space-y-2 bg-neutral-50/50">
             <span className="text-[10px] font-bold uppercase text-neutral-500 tracking-wider block">Bank Details for RTGS / NEFT / IMPS:</span>
-            <div className="text-xs space-y-1">
-              <p><span className="text-neutral-500">Bank Name:</span> <strong>{company.bankName}</strong></p>
-              <p><span className="text-neutral-500">Account No:</span> <strong className="font-mono">{company.accountNumber}</strong></p>
-              <p><span className="text-neutral-500">IFSC Code:</span> <strong className="font-mono">{company.ifscCode}</strong></p>
-              <p><span className="text-neutral-500">Branch:</span> <strong>{company.branch}</strong></p>
-              {company.upiId && <p><span className="text-neutral-500">UPI ID:</span> <strong className="font-mono">{company.upiId}</strong></p>}
-            </div>
+            {(() => {
+              const b = invoice.bankAccountSnapshot || {
+                bankName: company.bankName,
+                accountHolderName: company.proprietor || undefined,
+                accountNumber: company.accountNumber,
+                ifscCode: company.ifscCode,
+                branch: company.branch,
+                upiId: company.upiId,
+              };
+              return (
+                <div className="text-xs space-y-1">
+                  <p><span className="text-neutral-500">Bank Name:</span> <strong>{b.bankName}</strong></p>
+                  {b.accountHolderName && (
+                    <p><span className="text-neutral-500">Account Holder:</span> <strong>{b.accountHolderName}</strong></p>
+                  )}
+                  <p><span className="text-neutral-500">Account No:</span> <strong className="font-mono">{b.accountNumber}</strong></p>
+                  <p><span className="text-neutral-500">IFSC Code:</span> <strong className="font-mono">{b.ifscCode}</strong></p>
+                  {b.branch && (
+                    <p><span className="text-neutral-500">Branch:</span> <strong>{b.branch}</strong></p>
+                  )}
+                  {b.upiId && <p><span className="text-neutral-500">UPI ID:</span> <strong className="font-mono">{b.upiId}</strong></p>}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="border border-neutral-300 rounded-lg p-3 space-y-1.5 text-xs">
@@ -238,8 +255,8 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({ invoice, company
         <div className="grid grid-cols-2 gap-6 pt-4 border-t border-neutral-300">
           <div className="text-[10px] text-neutral-600 space-y-1">
             <p className="font-bold uppercase text-neutral-800 text-[11px]">Terms & Conditions:</p>
-            {(invoice.terms || company.termsAndConditions) ? (
-              (invoice.terms || company.termsAndConditions || '')
+            {(invoice.terms || company.invoiceTerms || company.termsAndConditions) ? (
+              (invoice.terms || company.invoiceTerms || company.termsAndConditions || '')
                 .split('\n')
                 .filter(Boolean)
                 .map((term, i) => <p key={i}>{term}</p>)

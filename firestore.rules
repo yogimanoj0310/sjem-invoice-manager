@@ -351,5 +351,55 @@ service cloud.firestore {
           (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
       );
     }
+
+    // Payments: Scoped strictly to company membership and linked invoice
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && (
+        hasCompanyId(resource.data) ?
+          isCompanyMember(resource.data.companyId) :
+          isCompanyMember('sjem')
+      );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.id == paymentId &&
+        (
+          hasCompanyId(request.resource.data) ?
+            isCompanyMember(request.resource.data.companyId) :
+            isCompanyMember('sjem')
+        ) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.amount is number &&
+        request.resource.data.amount > 0 &&
+        request.resource.data.invoiceId is string &&
+        request.resource.data.invoiceId.size() > 0 &&
+        request.resource.data.paymentDate is string &&
+        request.resource.data.paymentMethod in ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Other'] &&
+        request.resource.data.status in ['active', 'voided'];
+
+      allow update: if isAuthenticated() &&
+        (
+          hasCompanyId(resource.data) ?
+            isCompanyMember(resource.data.companyId) :
+            isCompanyMember('sjem')
+        ) &&
+        request.resource.data.id == resource.data.id &&
+        (
+          hasCompanyId(resource.data) ?
+            request.resource.data.companyId == resource.data.companyId :
+            (!hasCompanyId(request.resource.data) || request.resource.data.companyId == 'sjem')
+        ) &&
+        request.resource.data.invoiceId == resource.data.invoiceId &&
+        request.resource.data.createdBy == resource.data.createdBy &&
+        request.resource.data.amount == resource.data.amount &&
+        request.resource.data.updatedBy == request.auth.uid &&
+        (
+          request.resource.data.status == resource.data.status ||
+          (request.resource.data.status == 'voided' && hasCompanyRole(resource.data.companyId, ['owner', 'admin']))
+        );
+
+      // Financial audit trail: no hard deletions allowed
+      allow delete: if false;
+    }
   }
 }
+

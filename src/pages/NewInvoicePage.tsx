@@ -13,7 +13,15 @@ import { appRoutes } from '../utils/routes';
 import { CustomerSelector } from '../components/CustomerSelector';
 import { InvoiceItemTable } from '../components/InvoiceItemTable';
 import { InvoiceTotals } from '../components/InvoiceTotals';
-import { ArrowLeft, Save, FileCheck, MapPin, Truck, Hash, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, FileCheck, MapPin, Truck, Hash, AlertTriangle, Landmark } from 'lucide-react';
+import {
+  getActiveBankAccounts,
+  getDefaultBankAccount,
+  formatBankAccountOption,
+  createBankAccountSnapshot,
+  resolveInvoiceTerms,
+  maskAccountNumber,
+} from '../utils/bankAccounts';
 
 interface NewInvoicePageProps {
   onNavigate: (path: string) => void;
@@ -47,12 +55,16 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
     setDirtyFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
 
+  const [invoiceDate, setInvoiceDate] = useState(() => existingInvoice?.invoiceDate ?? getTodayDateString());
   const defaultPrefix = companyDetails.invoicePrefix || (activeCompanyId === 'mnts' ? 'MNTS' : 'SJEM');
   const [invoiceNumber, setInvoiceNumber] = useState(() =>
     existingInvoice?.invoiceNumber ??
-    formatCompanyInvoiceNumber(defaultPrefix, getFallbackNextSequence(invoices, activeCompanyId, 'invoice'))
+    formatCompanyInvoiceNumber(
+      defaultPrefix,
+      getFallbackNextSequence(invoices, activeCompanyId, 'invoice', existingInvoice?.invoiceDate ?? getTodayDateString()),
+      existingInvoice?.invoiceDate ?? getTodayDateString()
+    )
   );
-  const [invoiceDate, setInvoiceDate] = useState(() => existingInvoice?.invoiceDate ?? getTodayDateString());
 
   const [dueDate, setDueDate] = useState(() => {
     if (existingInvoice) return existingInvoice.dueDate || '';
@@ -81,7 +93,12 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
   const [workOrderNumber, setWorkOrderNumber] = useState(existingInvoice?.workOrderNumber || '');
   const [status, setStatus] = useState<'pending' | 'paid' | 'overdue' | 'draft'>(existingInvoice?.status || 'pending');
   const [notes, setNotes] = useState(() => existingInvoice?.notes || companyDetails.defaultNotes || '');
-  const [terms, setTerms] = useState(() => existingInvoice?.terms || companyDetails.termsAndConditions || '');
+  const [terms, setTerms] = useState(() => existingInvoice?.terms || resolveInvoiceTerms(companyDetails));
+  const activeBankAccounts = getActiveBankAccounts(companyDetails);
+  const defaultBank = getDefaultBankAccount(companyDetails);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState<string>(
+    () => existingInvoice?.bankAccountId || existingInvoice?.bankAccountSnapshot?.id || defaultBank?.id || (activeBankAccounts[0]?.id ?? '')
+  );
 
   const isInterState = placeOfSupplyCode !== companyDetails.stateCode;
   const previousInterState = useRef(isInterState);
@@ -125,7 +142,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
     if (invoiceId) return;
     if (!dirtyFields.invoiceNumber) {
       const pfx = companyDetails.invoicePrefix || (activeCompanyId === 'mnts' ? 'MNTS' : 'SJEM');
-      setInvoiceNumber(formatCompanyInvoiceNumber(pfx, getFallbackNextSequence(invoices, activeCompanyId, 'invoice')));
+      setInvoiceNumber(formatCompanyInvoiceNumber(pfx, getFallbackNextSequence(invoices, activeCompanyId, 'invoice', invoiceDate), invoiceDate));
     }
 
     if (!dirtyFields.dueDate) {
@@ -155,7 +172,12 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
     }
 
     if (!dirtyFields.terms) {
-      setTerms(companyDetails.termsAndConditions || '');
+      setTerms(resolveInvoiceTerms(companyDetails));
+    }
+
+    if (!dirtyFields.bankAccount && !invoiceId) {
+      const def = getDefaultBankAccount(companyDetails);
+      setSelectedBankAccountId(def?.id || (getActiveBankAccounts(companyDetails)[0]?.id ?? ''));
     }
 
     if (!dirtyFields.items) {
@@ -172,7 +194,7 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
         return prevItems;
       });
     }
-  }, [companyDetails, invoices.length, invoiceId]);
+  }, [companyDetails, invoices.length, invoiceId, invoiceDate]);
 
   const handleSelectCustomer = (c: Customer) => {
     setSelectedCustomer(c);
@@ -228,11 +250,38 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
       let assignedInvoiceNumber = existingInvoice?.invoiceNumber || invoiceNumber;
       if (!existingInvoice && !dirtyFields.invoiceNumber) {
         try {
-          assignedInvoiceNumber = await allocateDocumentNumber('invoice', activeCompanyId);
+          assignedInvoiceNumber = await allocateDocumentNumber('invoice', activeCompanyId, invoiceDate);
         } catch {
           assignedInvoiceNumber = invoiceNumber;
         }
       }
+      const activeBanks = getActiveBankAccounts(companyDetails);
+      let chosenBank = activeBanks.find((a) => a.id === selectedBankAccountId);
+
+      // Support existing invoice preserving its snapshot if account was later deactivated or legacy
+      if (!chosenBank && existingInvoice && (existingInvoice.bankAccountId === selectedBankAccountId || existingInvoice.bankAccountSnapshot?.id === selectedBankAccountId)) {
+        chosenBank = existingInvoice.bankAccountSnapshot ? {
+          id: existingInvoice.bankAccountSnapshot.id || selectedBankAccountId,
+          accountName: existingInvoice.bankAccountSnapshot.accountName || existingInvoice.bankAccountSnapshot.bankName,
+          bankName: existingInvoice.bankAccountSnapshot.bankName,
+          accountHolderName: existingInvoice.bankAccountSnapshot.accountHolderName,
+          accountNumber: existingInvoice.bankAccountSnapshot.accountNumber,
+          ifscCode: existingInvoice.bankAccountSnapshot.ifscCode,
+          branch: existingInvoice.bankAccountSnapshot.branch,
+          upiId: existingInvoice.bankAccountSnapshot.upiId,
+          isActive: true,
+          isDefault: false,
+        } : undefined;
+      }
+
+      if (!chosenBank) {
+        chosenBank = getDefaultBankAccount(companyDetails) || activeBanks[0];
+      }
+
+      const bankAccountSnapshot = chosenBank
+        ? createBankAccountSnapshot(chosenBank, companyDetails)
+        : (existingInvoice?.bankAccountSnapshot || undefined);
+
       const invoiceData = {
         invoiceNumber: assignedInvoiceNumber,
         invoiceDate,
@@ -245,6 +294,8 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
         vehicleNumber: vehicleNumber || undefined,
         siteLocation: siteLocation || undefined,
         workOrderNumber: workOrderNumber || undefined,
+        bankAccountId: chosenBank?.id || selectedBankAccountId || undefined,
+        bankAccountSnapshot: bankAccountSnapshot || undefined,
         items,
         taxableAmount: totals.taxableAmount,
         cgstAmount: totals.cgstAmount,
@@ -394,18 +445,66 @@ export const NewInvoicePage: React.FC<NewInvoicePageProps> = ({ onNavigate, invo
 
         <div>
           <label className="block text-xs font-bold text-neutral-700 mb-1">
-            Payment Status
+            Invoice Status
           </label>
           <select
-            value={status}
+            value={status === 'paid' && !invoiceId ? 'pending' : status}
             onChange={(e) => setStatus(e.target.value as any)}
             className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl bg-white focus:ring-2 focus:ring-amber-500 outline-none"
           >
-            <option value="pending">Pending</option>
-            <option value="paid">Paid</option>
-            <option value="overdue">Overdue</option>
+            <option value="pending">Pending (Unpaid)</option>
             <option value="draft">Draft</option>
+            {invoiceId && status === 'paid' && <option value="paid">Paid</option>}
           </select>
+          <span className="text-[10px] text-neutral-500 mt-1 block">
+            Paid status is determined automatically by verified payments.
+          </span>
+        </div>
+      </div>
+
+      {/* Bank Account Selection for This Invoice */}
+      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex-1 max-w-xl">
+          <label className="block text-xs font-bold text-neutral-800 mb-1 flex items-center gap-1.5">
+            <Landmark className="w-3.5 h-3.5 text-amber-600" />
+            Bank Account for This Invoice *
+          </label>
+          <select
+            value={selectedBankAccountId}
+            onChange={(e) => {
+              markDirty('bankAccount');
+              setSelectedBankAccountId(e.target.value);
+            }}
+            className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl bg-white font-medium focus:ring-2 focus:ring-amber-500 outline-none"
+          >
+            {activeBankAccounts.length === 0 ? (
+              <option value="">No active bank accounts configured</option>
+            ) : (
+              activeBankAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {formatBankAccountOption(acc)}
+                </option>
+              ))
+            )}
+            {existingInvoice?.bankAccountId && !activeBankAccounts.some((a) => a.id === existingInvoice.bankAccountId) && (
+              <option value={existingInvoice.bankAccountId}>
+                {(existingInvoice.bankAccountSnapshot?.accountName || existingInvoice.bankAccountSnapshot?.bankName || 'Saved Account')} — ending {maskAccountNumber(existingInvoice.bankAccountSnapshot?.accountNumber || '')} (Saved on Invoice)
+              </option>
+            )}
+          </select>
+          {activeBankAccounts.length === 0 && (
+            <span className="text-[10px] text-amber-700 font-semibold mt-1 block">
+              ⚠️ No active bank accounts found for {companyDetails.name || activeCompanyId.toUpperCase()}. Please configure bank accounts in Settings.
+            </span>
+          )}
+        </div>
+        <div className="text-left sm:text-right sm:border-l sm:border-neutral-100 sm:pl-4">
+          <span className="text-[10px] uppercase font-bold text-neutral-400 block tracking-wider">
+            Settlement Entity
+          </span>
+          <span className="text-xs font-bold text-neutral-700">
+            {companyDetails.name || activeCompany.name}
+          </span>
         </div>
       </div>
 

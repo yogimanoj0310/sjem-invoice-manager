@@ -13,8 +13,7 @@ import {
   FileText, 
   Eye, 
   Trash2, 
-  Filter,
-  CheckCircle2
+  Filter
 } from 'lucide-react';
 
 interface InvoicesPageProps {
@@ -22,20 +21,35 @@ interface InvoicesPageProps {
 }
 
 export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
-  const { invoices, deleteInvoice, updateInvoice } = useBilling();
+  const { invoices, deleteInvoice, getInvoicePaymentSummary } = useBilling();
   const { showToast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
-  const filtered = invoices.filter((inv) => {
+  const invoiceItemsWithSummary = invoices.map((inv) => {
+    const summary = getInvoicePaymentSummary(inv.id);
+    return {
+      invoice: inv,
+      summary,
+    };
+  });
+
+  const filtered = invoiceItemsWithSummary.filter(({ invoice: inv, summary }) => {
     const matchesSearch =
-      inv.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (inv.invoiceNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (inv.customer?.companyName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (inv.customer?.name || '').toLowerCase().includes(searchTerm.toLowerCase());
 
-    const matchesStatus = statusFilter === 'all' || inv.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    if (!matchesSearch) return false;
+
+    if (statusFilter === 'all') return true;
+    if (statusFilter === 'paid') return summary.displayStatus === 'paid';
+    if (statusFilter === 'partially_paid') return summary.displayStatus === 'partially_paid';
+    if (statusFilter === 'unpaid') return summary.displayStatus === 'unpaid';
+    if (statusFilter === 'overdue') return summary.displayStatus === 'overdue';
+    if (statusFilter === 'draft') return summary.displayStatus === 'draft';
+    return inv.status === statusFilter;
   });
 
   const handleDeleteConfirm = async () => {
@@ -50,12 +64,6 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
     }
   };
 
-  const handleStatusToggle = async (id: string, currentStatus: string) => {
-    const newStatus = currentStatus === 'paid' ? 'pending' : 'paid';
-    await updateInvoice(id, { status: newStatus as any });
-    showToast(`Invoice marked as ${newStatus}`, 'success');
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -65,7 +73,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
             GST Tax Invoices
           </h1>
           <p className="text-xs text-neutral-500 mt-0.5">
-            Manage, filter, and print official A4 tax invoices for earthmoving contracts.
+            Manage, filter, track payments, and print official A4 tax invoices.
           </p>
         </div>
         <button
@@ -99,7 +107,8 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
           >
             <option value="all">All Statuses</option>
             <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
+            <option value="partially_paid">Partially Paid</option>
+            <option value="unpaid">Unpaid</option>
             <option value="overdue">Overdue</option>
             <option value="draft">Draft</option>
           </select>
@@ -124,21 +133,21 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
                   <th className="p-3.5">Invoice #</th>
                   <th className="p-3.5">Date</th>
                   <th className="p-3.5">Customer / Company</th>
-                  <th className="p-3.5">Status</th>
+                  <th className="p-3.5">Payment Status</th>
                   <th className="p-3.5 text-right">Taxable</th>
-                  <th className="p-3.5 text-right">GST Taxes</th>
                   <th className="p-3.5 text-right">Grand Total</th>
+                  <th className="p-3.5 text-right">Balance Due</th>
                   <th className="p-3.5 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
-                {filtered.map((inv) => (
+                {filtered.map(({ invoice: inv, summary }) => (
                   <tr key={inv.id} className="hover:bg-neutral-50/70 transition-colors">
                     <td className="p-3.5 font-mono font-bold text-neutral-900">
-                      {inv.invoiceNumber}
+                      {inv.invoiceNumber || <span className="text-amber-700 italic font-sans font-normal text-[11px]">Unnumbered (Review)</span>}
                     </td>
                     <td className="p-3.5 text-neutral-600">
-                      {formatDate(inv.invoiceDate)}
+                      {formatDate(inv.invoiceDate) || <span className="text-amber-700 italic font-sans font-normal text-[11px]">No Date (Review)</span>}
                     </td>
                     <td className="p-3.5">
                       <p className="font-bold text-neutral-900">{inv.customer?.companyName || inv.customer?.name}</p>
@@ -146,28 +155,30 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({ onNavigate }) => {
                     </td>
                     <td className="p-3.5">
                       <button
-                        onClick={() => handleStatusToggle(inv.id, inv.status)}
+                        onClick={() => onNavigate(appRoutes.invoice(inv.id))}
                         className="cursor-pointer hover:opacity-80"
-                        title="Click to toggle Paid/Pending"
+                        title="View Payment Breakdown"
                       >
-                        <StatusBadge status={inv.status} />
+                        <StatusBadge status={summary.displayStatus} />
                       </button>
                     </td>
                     <td className="p-3.5 text-right font-mono text-neutral-700">
                       {formatCurrency(inv.taxableAmount)}
                     </td>
-                    <td className="p-3.5 text-right font-mono text-neutral-700">
-                      {formatCurrency(inv.totalGstAmount)}
-                    </td>
-                    <td className="p-3.5 text-right font-mono font-bold text-amber-700">
+                    <td className="p-3.5 text-right font-mono font-bold text-neutral-900">
                       {formatCurrency(inv.grandTotal)}
+                    </td>
+                    <td className={`p-3.5 text-right font-mono font-bold ${
+                      summary.outstandingBalance > 0 ? 'text-amber-700' : 'text-emerald-700'
+                    }`}>
+                      {formatCurrency(summary.outstandingBalance)}
                     </td>
                     <td className="p-3.5 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => onNavigate(appRoutes.invoice(inv.id))}
                           className="p-1.5 text-neutral-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg cursor-pointer"
-                          title="View / Print Tax Invoice"
+                          title="View / Print Tax Invoice & Payments"
                         >
                           <Eye className="w-4 h-4" />
                         </button>

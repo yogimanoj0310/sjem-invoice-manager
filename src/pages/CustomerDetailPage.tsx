@@ -112,8 +112,12 @@ export const CustomerDetailPage: React.FC<CustomerDetailPageProps> = ({ customer
               <tbody className="divide-y divide-neutral-100">
                 {clientInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-neutral-50">
-                    <td className="p-3.5 font-mono font-bold text-neutral-900">{inv.invoiceNumber}</td>
-                    <td className="p-3.5 text-neutral-600">{formatDate(inv.invoiceDate)}</td>
+                    <td className="p-3.5 font-mono font-bold text-neutral-900">
+                      {inv.invoiceNumber || <span className="text-amber-700 italic font-sans font-normal text-[11px]">Unnumbered (Review)</span>}
+                    </td>
+                    <td className="p-3.5 text-neutral-600">
+                      {formatDate(inv.invoiceDate) || <span className="text-amber-700 italic font-sans font-normal text-[11px]">No Date (Review)</span>}
+                    </td>
                     <td className="p-3.5"><StatusBadge status={inv.status} /></td>
                     <td className="p-3.5 text-right font-mono">{formatCurrency(inv.taxableAmount)}</td>
                     <td className="p-3.5 text-right font-mono font-bold text-amber-700">{formatCurrency(inv.grandTotal)}</td>

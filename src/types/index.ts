@@ -1,3 +1,29 @@
+export interface BankAccount {
+  id: string; // Unique ID, e.g. 'bacc-sjem-hdfc-01'
+  accountName: string; // e.g. 'HDFC Current Account', 'SBI Cash Credit'
+  bankName: string; // e.g. 'HDFC Bank Ltd', 'State Bank of India'
+  accountHolderName?: string; // e.g. 'SAI JYOTHI EARTH MOVERS'
+  accountNumber: string;
+  ifscCode: string;
+  branch?: string;
+  upiId?: string;
+  isActive: boolean;
+  isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface BankAccountSnapshot {
+  id?: string;
+  accountName?: string;
+  bankName: string;
+  accountHolderName?: string;
+  accountNumber: string;
+  ifscCode: string;
+  branch: string;
+  upiId?: string;
+}
+
 export interface CompanyDetails {
   name: string;
   tagline: string;
@@ -17,6 +43,8 @@ export interface CompanyDetails {
   ifscCode: string;
   branch: string;
   upiId?: string;
+  // Multiple Bank Accounts
+  bankAccounts?: BankAccount[];
   // User-configurable Invoice Settings
   invoicePrefix?: string;
   quotationPrefix?: string;
@@ -25,7 +53,9 @@ export interface CompanyDetails {
   defaultHsnSac?: string;
   defaultPlaceOfSupply?: string;
   defaultPlaceOfSupplyCode?: string;
-  termsAndConditions?: string;
+  termsAndConditions?: string; // Legacy shared terms fallback
+  invoiceTerms?: string; // Independent Invoice Terms & Conditions
+  quotationTerms?: string; // Independent Quotation Terms & Conditions
   defaultNotes?: string;
   invoiceFooter?: string;
 }
@@ -139,6 +169,8 @@ export interface Invoice {
   grandTotal: number;
   amountInWords: string;
   status: 'paid' | 'pending' | 'overdue' | 'draft';
+  bankAccountId?: string; // Selected Bank Account ID
+  bankAccountSnapshot?: BankAccountSnapshot; // Immutable snapshot of selected bank account at invoice issuance
   notes?: string;
   terms?: string;
   createdAt?: string;
@@ -204,3 +236,39 @@ export interface GstCalculationResult {
   totalGstAmount: number;
   totalAmount: number;
 }
+
+export type PaymentMethod = 'Cash' | 'Bank Transfer' | 'UPI' | 'Cheque' | 'Other';
+export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid';
+export type InvoiceDisplayStatus = 'unpaid' | 'partially_paid' | 'paid' | 'overdue' | 'draft';
+
+export interface Payment {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  companyId: string; // 'sjem' | 'mnts'
+  customerId?: string;
+  customerName?: string;
+  amount: number;
+  paymentDate: string; // YYYY-MM-DD
+  paymentMethod: PaymentMethod;
+  referenceNumber?: string;
+  notes?: string;
+  createdAt: string;
+  createdBy: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  status: 'active' | 'voided';
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+}
+
+export interface InvoicePaymentSummary {
+  totalPaid: number;
+  outstandingBalance: number;
+  paymentStatus: PaymentStatus;
+  isOverdue: boolean;
+  displayStatus: InvoiceDisplayStatus;
+  payments: Payment[];
+}
+

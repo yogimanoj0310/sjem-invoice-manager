@@ -135,11 +135,19 @@ export const QuotationPreview: React.FC<QuotationPreviewProps> = ({ quotation, c
         <span className="font-bold text-neutral-900 italic">{quotation.amountInWords}</span>
       </div>
 
-      {(quotation.notes || quotation.termsAndConditions) && (
+      {(quotation.notes || quotation.termsAndConditions || companyDetails.quotationTerms || companyDetails.termsAndConditions) && (
         <div className="grid grid-cols-2 gap-6 pt-4 border-t border-neutral-300">
           <div className="text-[10px] text-neutral-600 space-y-1">
             {quotation.notes && <><p className="font-bold uppercase text-neutral-800 text-[11px]">Notes</p><p>{quotation.notes}</p></>}
-            {quotation.termsAndConditions && <><p className="font-bold uppercase text-neutral-800 text-[11px] mt-2">Terms &amp; Conditions</p>{quotation.termsAndConditions.split('\n').filter(Boolean).map((term, index) => <p key={index}>{term}</p>)}</>}
+            {(quotation.termsAndConditions || companyDetails.quotationTerms || companyDetails.termsAndConditions) && (
+              <>
+                <p className="font-bold uppercase text-neutral-800 text-[11px] mt-2">Terms &amp; Conditions</p>
+                {(quotation.termsAndConditions || companyDetails.quotationTerms || companyDetails.termsAndConditions || '')
+                  .split('\n')
+                  .filter(Boolean)
+                  .map((term, index) => <p key={index}>{term}</p>)}
+              </>
+            )}
           </div>
           <div className="text-right flex flex-col justify-between items-end">
             <span className="text-xs font-bold text-neutral-900">For {companyDetails.name}</span>

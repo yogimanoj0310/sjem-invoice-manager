@@ -37,6 +37,16 @@ export const DEFAULT_TERMS_AND_CONDITIONS = [
   '4. Subject to Bengaluru jurisdiction only.',
 ].join('\n');
 
+export const DEFAULT_INVOICE_TERMS = DEFAULT_TERMS_AND_CONDITIONS;
+
+export const DEFAULT_QUOTATION_TERMS = [
+  '1. Quotation valid for 30 days from the date of issue.',
+  '2. Rates quoted are exclusive of GST (applicable GST extra as per prevailing rates).',
+  '3. Machinery deployment subject to site readiness and advance confirmation.',
+  '4. Mobilization and demobilization charges extra as agreed.',
+  '5. Subject to Bengaluru jurisdiction only.',
+].join('\n');
+
 export const DEFAULT_INVOICE_NOTES = 'Thank you for your business with SAI JYOTHI EARTH MOVERS.';
 
 export const DEFAULT_INVOICE_FOOTER = 'This is a computer generated tax invoice and does not require a physical signature.';

@@ -11,6 +11,8 @@ import {
   DEFAULT_GST_RATE,
   DEFAULT_HSN_SAC,
   DEFAULT_TERMS_AND_CONDITIONS,
+  DEFAULT_INVOICE_TERMS,
+  DEFAULT_QUOTATION_TERMS,
   DEFAULT_INVOICE_NOTES,
   DEFAULT_INVOICE_FOOTER,
 } from '../constants/app';
@@ -41,6 +43,20 @@ export const defaultCompanyDetails: CompanyDetails = {
   ifscCode: 'SBIN0004567',
   branch: 'Hebbal Industrial Branch, Bengaluru',
   upiId: 'saijyothi@sbi',
+  bankAccounts: [
+    {
+      id: 'sjem-bacc-sbi-primary',
+      accountName: 'SBI Primary Current Account',
+      bankName: 'State Bank of India',
+      accountHolderName: 'SAI JYOTHI EARTH MOVERS',
+      accountNumber: '34567890123',
+      ifscCode: 'SBIN0004567',
+      branch: 'Hebbal Industrial Branch, Bengaluru',
+      upiId: 'saijyothi@sbi',
+      isActive: true,
+      isDefault: true,
+    },
+  ],
 
   // Configurable Invoice Settings
   invoicePrefix: DEFAULT_INVOICE_PREFIX,
@@ -51,6 +67,8 @@ export const defaultCompanyDetails: CompanyDetails = {
   defaultPlaceOfSupply: DEFAULT_STATE,
   defaultPlaceOfSupplyCode: DEFAULT_STATE_CODE,
   termsAndConditions: DEFAULT_TERMS_AND_CONDITIONS,
+  invoiceTerms: DEFAULT_INVOICE_TERMS,
+  quotationTerms: DEFAULT_QUOTATION_TERMS,
   defaultNotes: DEFAULT_INVOICE_NOTES,
   invoiceFooter: DEFAULT_INVOICE_FOOTER,
 };
@@ -83,6 +101,7 @@ export const defaultMntsCompany: CompanyDetails & { id: string; shortName: strin
   ifscCode: '',
   branch: '',
   upiId: '',
+  bankAccounts: [],
   invoicePrefix: 'MNTS',
   quotationPrefix: 'MNTS',
   defaultDueDays: 15,
@@ -91,6 +110,8 @@ export const defaultMntsCompany: CompanyDetails & { id: string; shortName: strin
   defaultPlaceOfSupply: '',
   defaultPlaceOfSupplyCode: '',
   termsAndConditions: '',
+  invoiceTerms: '',
+  quotationTerms: '',
   defaultNotes: '',
   invoiceFooter: '',
   isActive: true,
@@ -107,9 +128,12 @@ export function isCompanySetupComplete(company?: Partial<CompanyDetails> | null)
   const panValid = typeof company.pan === 'string' && company.pan.trim().length >= 10;
   const addressValid = typeof company.address === 'string' && company.address.trim().length > 0;
   const stateCodeValid = typeof company.stateCode === 'string' && company.stateCode.trim().length > 0;
-  const bankValid = typeof company.bankName === 'string' && company.bankName.trim().length > 0;
-  const accountValid = typeof company.accountNumber === 'string' && company.accountNumber.trim().length > 0;
-  const ifscValid = typeof company.ifscCode === 'string' && company.ifscCode.trim().length > 0;
+  const activeBank = Array.isArray(company.bankAccounts)
+    ? company.bankAccounts.find((a) => a.isActive !== false && (a.bankName?.trim().length > 0 || a.accountNumber?.trim().length > 0))
+    : null;
+  const bankValid = (typeof company.bankName === 'string' && company.bankName.trim().length > 0) || Boolean(activeBank?.bankName?.trim());
+  const accountValid = (typeof company.accountNumber === 'string' && company.accountNumber.trim().length > 0) || Boolean(activeBank?.accountNumber?.trim());
+  const ifscValid = (typeof company.ifscCode === 'string' && company.ifscCode.trim().length > 0) || Boolean(activeBank?.ifscCode?.trim());
 
   return (
     nameValid &&

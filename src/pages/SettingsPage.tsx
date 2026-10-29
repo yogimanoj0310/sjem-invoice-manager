@@ -1,8 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
-import { CompanyDetails } from '../types';
-import { Building, Landmark, Save, FileText, Settings2, Loader2 } from 'lucide-react';
+import { CompanyDetails, BankAccount } from '../types';
+import {
+  Building,
+  Landmark,
+  Save,
+  FileText,
+  Settings2,
+  Loader2,
+  Plus,
+  Edit2,
+  CheckCircle2,
+  Star,
+  Power,
+  X,
+  AlertCircle,
+} from 'lucide-react';
+import {
+  getCompanyBankAccounts,
+  maskAccountNumber,
+  validateBankAccountInput,
+} from '../utils/bankAccounts';
 
 /**
  * Builds a form-safe copy of companyDetails where every field has a concrete value.
@@ -11,6 +30,10 @@ import { Building, Landmark, Save, FileText, Settings2, Loader2 } from 'lucide-r
  * 2. The form object sent to Firestore never contains undefined
  */
 function toFormState(details: CompanyDetails): CompanyDetails {
+  const bankAccounts = Array.isArray(details.bankAccounts) && details.bankAccounts.length > 0
+    ? details.bankAccounts
+    : getCompanyBankAccounts(details);
+
   return {
     name: details.name ?? '',
     tagline: details.tagline ?? '',
@@ -25,6 +48,7 @@ function toFormState(details: CompanyDetails): CompanyDetails {
     state: details.state ?? '',
     stateCode: details.stateCode ?? '',
     pincode: details.pincode ?? '',
+    bankAccounts,
     bankName: details.bankName ?? '',
     accountNumber: details.accountNumber ?? '',
     ifscCode: details.ifscCode ?? '',
@@ -37,10 +61,26 @@ function toFormState(details: CompanyDetails): CompanyDetails {
     defaultHsnSac: details.defaultHsnSac ?? '',
     defaultPlaceOfSupply: details.defaultPlaceOfSupply ?? details.state ?? '',
     defaultPlaceOfSupplyCode: details.defaultPlaceOfSupplyCode ?? details.stateCode ?? '',
-    termsAndConditions: details.termsAndConditions ?? '',
+    termsAndConditions: details.invoiceTerms ?? details.termsAndConditions ?? '',
+    invoiceTerms: details.invoiceTerms ?? details.termsAndConditions ?? '',
+    quotationTerms: details.quotationTerms ?? '',
     defaultNotes: details.defaultNotes ?? '',
     invoiceFooter: details.invoiceFooter ?? '',
   };
+}
+
+interface BankAccountFormData {
+  id?: string;
+  accountName: string;
+  bankName: string;
+  accountHolderName: string;
+  accountNumber: string;
+  confirmAccountNumber: string;
+  ifscCode: string;
+  branch: string;
+  upiId: string;
+  isActive: boolean;
+  isDefault: boolean;
 }
 
 export const SettingsPage: React.FC = () => {
@@ -63,6 +103,23 @@ export const SettingsPage: React.FC = () => {
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Bank account add/edit modal state
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
+  const [accountForm, setAccountForm] = useState<BankAccountFormData>({
+    accountName: '',
+    bankName: '',
+    accountHolderName: '',
+    accountNumber: '',
+    confirmAccountNumber: '',
+    ifscCode: '',
+    branch: '',
+    upiId: '',
+    isActive: true,
+    isDefault: false,
+  });
+  const [accountFormError, setAccountFormError] = useState<string | null>(null);
+
   // Visible diagnostic state — shows save result on-screen without needing DevTools
   const [diagnostic, setDiagnostic] = useState<{
     status: 'idle' | 'saving' | 'success' | 'error';
@@ -74,21 +131,228 @@ export const SettingsPage: React.FC = () => {
   // Skip if user is actively editing (isDirty) or saving
   useEffect(() => {
     if (isSaving) {
-      console.log('[Settings Debug] useEffect skipped: isSaving=true');
       return;
     }
     if (isDirty) {
-      console.log('[Settings Debug] useEffect skipped: isDirty=true');
       return;
     }
     const newFormState = toFormState(companyDetails);
-    console.log('[Settings Debug] useEffect syncing form from companyDetails:', JSON.stringify(newFormState));
     setForm(newFormState);
   }, [companyDetails, isSettingsLoading]);
 
-  const handleChange = (field: string, value: string | number) => {
+  const handleChange = (field: string, value: string | number | BankAccount[]) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (!isDirty) setIsDirty(true);
+  };
+
+  // Helper to open Add Bank Account modal
+  const handleOpenAddAccount = () => {
+    const activeExisting = (form.bankAccounts || []).filter((a) => a.isActive !== false);
+    setEditingAccountId(null);
+    setAccountForm({
+      accountName: '',
+      bankName: '',
+      accountHolderName: form.proprietor || form.name || '',
+      accountNumber: '',
+      confirmAccountNumber: '',
+      ifscCode: '',
+      branch: '',
+      upiId: '',
+      isActive: true,
+      isDefault: activeExisting.length === 0,
+    });
+    setAccountFormError(null);
+    setIsAccountModalOpen(true);
+  };
+
+  // Helper to open Edit Bank Account modal
+  const handleOpenEditAccount = (acc: BankAccount) => {
+    setEditingAccountId(acc.id);
+    setAccountForm({
+      id: acc.id,
+      accountName: acc.accountName || '',
+      bankName: acc.bankName || '',
+      accountHolderName: acc.accountHolderName || '',
+      accountNumber: acc.accountNumber || '',
+      confirmAccountNumber: acc.accountNumber || '',
+      ifscCode: acc.ifscCode || '',
+      branch: acc.branch || '',
+      upiId: acc.upiId || '',
+      isActive: acc.isActive !== false,
+      isDefault: Boolean(acc.isDefault),
+    });
+    setAccountFormError(null);
+    setIsAccountModalOpen(true);
+  };
+
+  // Helper to save Bank Account from modal
+  const handleSaveAccount = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccountFormError(null);
+
+    const existingAccounts = form.bankAccounts || [];
+    const isEditing = Boolean(editingAccountId);
+
+    if (!isEditing && accountForm.accountNumber !== accountForm.confirmAccountNumber) {
+      setAccountFormError('Account numbers do not match. Please re-enter carefully.');
+      return;
+    }
+
+    const candidateAccount: Partial<BankAccount> = {
+      id: editingAccountId || `bacc-${Date.now()}`,
+      accountName: accountForm.accountName.trim(),
+      bankName: accountForm.bankName.trim(),
+      accountHolderName: accountForm.accountHolderName.trim() || undefined,
+      accountNumber: accountForm.accountNumber.trim(),
+      ifscCode: accountForm.ifscCode.trim().toUpperCase(),
+      branch: accountForm.branch.trim() || undefined,
+      upiId: accountForm.upiId.trim() || undefined,
+      isActive: accountForm.isActive,
+      isDefault: accountForm.isDefault,
+    };
+
+    const validation = validateBankAccountInput(candidateAccount, existingAccounts, editingAccountId || undefined);
+    if (!validation.isValid) {
+      setAccountFormError(validation.error || 'Invalid account details');
+      return;
+    }
+
+    let updatedAccounts: BankAccount[] = [];
+    if (isEditing) {
+      updatedAccounts = existingAccounts.map((acc) => {
+        if (acc.id === editingAccountId) {
+          return {
+            ...acc,
+            ...candidateAccount,
+            id: acc.id,
+          } as BankAccount;
+        }
+        if (candidateAccount.isDefault) {
+          return { ...acc, isDefault: false };
+        }
+        return acc;
+      });
+    } else {
+      const newAcc: BankAccount = {
+        id: candidateAccount.id!,
+        accountName: candidateAccount.accountName!,
+        bankName: candidateAccount.bankName!,
+        accountHolderName: candidateAccount.accountHolderName,
+        accountNumber: candidateAccount.accountNumber!,
+        ifscCode: candidateAccount.ifscCode!,
+        branch: candidateAccount.branch,
+        upiId: candidateAccount.upiId,
+        isActive: candidateAccount.isActive !== false,
+        isDefault: Boolean(candidateAccount.isDefault),
+        createdAt: new Date().toISOString(),
+      };
+
+      if (newAcc.isDefault) {
+        updatedAccounts = existingAccounts.map((acc) => ({ ...acc, isDefault: false })).concat(newAcc);
+      } else {
+        updatedAccounts = [...existingAccounts, newAcc];
+      }
+    }
+
+    // Ensure at least one active account is default if any active account exists
+    const hasActiveDefault = updatedAccounts.some((a) => a.isActive !== false && a.isDefault);
+    if (!hasActiveDefault) {
+      const firstActiveIdx = updatedAccounts.findIndex((a) => a.isActive !== false);
+      if (firstActiveIdx >= 0) {
+        updatedAccounts = updatedAccounts.map((a, idx) => ({
+          ...a,
+          isDefault: idx === firstActiveIdx,
+        }));
+      }
+    }
+
+    // Sync legacy bank fields from the designated default active account
+    const primaryActive = updatedAccounts.find((a) => a.isActive !== false && a.isDefault)
+      || updatedAccounts.find((a) => a.isActive !== false);
+
+    setForm((prev) => ({
+      ...prev,
+      bankAccounts: updatedAccounts,
+      bankName: primaryActive?.bankName || prev.bankName,
+      accountNumber: primaryActive?.accountNumber || prev.accountNumber,
+      ifscCode: primaryActive?.ifscCode || prev.ifscCode,
+      branch: primaryActive?.branch || prev.branch,
+      upiId: primaryActive?.upiId ?? prev.upiId,
+    }));
+
+    if (!isDirty) setIsDirty(true);
+    setIsAccountModalOpen(false);
+    showToast(isEditing ? 'Bank account updated' : 'Bank account added', 'success');
+  };
+
+  // Helper to toggle active state
+  const handleToggleActive = (accId: string) => {
+    const existingAccounts = form.bankAccounts || [];
+    let updated = existingAccounts.map((acc) => {
+      if (acc.id === accId) {
+        const nextActive = !acc.isActive;
+        return {
+          ...acc,
+          isActive: nextActive,
+          // If deactivating, cannot remain default
+          isDefault: nextActive ? acc.isDefault : false,
+        };
+      }
+      return acc;
+    });
+
+    // Ensure one active default remains if possible
+    const hasActiveDefault = updated.some((a) => a.isActive !== false && a.isDefault);
+    if (!hasActiveDefault) {
+      const firstActiveIdx = updated.findIndex((a) => a.isActive !== false);
+      if (firstActiveIdx >= 0) {
+        updated = updated.map((a, idx) => ({
+          ...a,
+          isDefault: idx === firstActiveIdx,
+        }));
+      }
+    }
+
+    const primaryActive = updated.find((a) => a.isActive !== false && a.isDefault)
+      || updated.find((a) => a.isActive !== false);
+
+    setForm((prev) => ({
+      ...prev,
+      bankAccounts: updated,
+      bankName: primaryActive?.bankName || prev.bankName,
+      accountNumber: primaryActive?.accountNumber || prev.accountNumber,
+      ifscCode: primaryActive?.ifscCode || prev.ifscCode,
+      branch: primaryActive?.branch || prev.branch,
+      upiId: primaryActive?.upiId ?? prev.upiId,
+    }));
+
+    if (!isDirty) setIsDirty(true);
+  };
+
+  // Helper to designate an account as default
+  const handleSetDefault = (accId: string) => {
+    const existingAccounts = form.bankAccounts || [];
+    const updated = existingAccounts.map((acc) => ({
+      ...acc,
+      isDefault: acc.id === accId,
+      // Default account must also be active
+      isActive: acc.id === accId ? true : acc.isActive,
+    }));
+
+    const primaryActive = updated.find((a) => a.id === accId);
+
+    setForm((prev) => ({
+      ...prev,
+      bankAccounts: updated,
+      bankName: primaryActive?.bankName || prev.bankName,
+      accountNumber: primaryActive?.accountNumber || prev.accountNumber,
+      ifscCode: primaryActive?.ifscCode || prev.ifscCode,
+      branch: primaryActive?.branch || prev.branch,
+      upiId: primaryActive?.upiId ?? prev.upiId,
+    }));
+
+    if (!isDirty) setIsDirty(true);
+    showToast('Default bank account updated', 'info');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -96,15 +360,31 @@ export const SettingsPage: React.FC = () => {
     setIsSaving(true);
     const now = new Date().toLocaleTimeString();
     setDiagnostic({ status: 'saving', message: 'Writing to Firestore + verifying with getDoc...', timestamp: now });
-    console.log('[Settings Debug] handleSubmit: saving form:', JSON.stringify(form));
+
+    // Sync active default account & invoice terms to legacy fields
+    const accounts = form.bankAccounts || [];
+    const defAcc = accounts.find((a) => a.isDefault && a.isActive !== false)
+      || accounts.find((a) => a.isActive !== false);
+
+    const formToSave: CompanyDetails = {
+      ...form,
+      bankName: defAcc?.bankName || form.bankName,
+      accountNumber: defAcc?.accountNumber || form.accountNumber,
+      ifscCode: defAcc?.ifscCode || form.ifscCode,
+      branch: defAcc?.branch || form.branch,
+      upiId: defAcc?.upiId || form.upiId,
+      termsAndConditions: form.invoiceTerms || form.termsAndConditions,
+      invoiceTerms: form.invoiceTerms || form.termsAndConditions,
+    };
+
     try {
-      const verified = await updateCompanyDetails(form);
+      const verified = await updateCompanyDetails(formToSave);
       // Update form from VERIFIED Firestore data (post-write getDoc)
       setForm(toFormState(verified));
       setIsDirty(false);
       setDiagnostic({
         status: 'success',
-        message: `Verified from Firestore: name="${verified.name}", prefix="${verified.invoicePrefix}", hsn="${verified.defaultHsnSac}", gst=${verified.defaultGstRate}`,
+        message: `Verified from Firestore: name="${verified.name}", prefix="${verified.invoicePrefix}", accounts=${(verified.bankAccounts || []).length}`,
         timestamp: now,
       });
       showToast('Settings saved and verified from Firestore!', 'success');
@@ -136,7 +416,7 @@ export const SettingsPage: React.FC = () => {
       <div className="p-6 bg-red-50 border border-red-300 rounded-2xl text-sm text-red-800">
         <p className="font-bold mb-1">⚠️ Failed to load settings from Firestore</p>
         <p className="text-xs font-mono">{settingsError}</p>
-        <p className="text-xs mt-2">Check: Firestore security rules are deployed, network is connected, and Firebase project sjem-a7c5f is correctly configured.</p>
+        <p className="text-xs mt-2">Check: Firestore security rules are deployed, network is connected, and Firebase project is correctly configured.</p>
       </div>
     );
   }
@@ -199,7 +479,7 @@ export const SettingsPage: React.FC = () => {
             </h4>
             <p className="mt-1 text-neutral-700 leading-relaxed">
               Official tax invoices cannot be issued for {activeCompany.shortName} until verified legal details are saved.
-              Please enter the official GSTIN, PAN, registered office address, and bank account information below and click Save Settings.
+              Please enter the official GSTIN, PAN, registered office address, and bank account information below and click Save Changes.
             </p>
           </div>
         </div>
@@ -407,6 +687,326 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* FEATURE 1 — Multiple Bank Accounts Card */}
+      <div className="bg-white p-6 rounded-2xl border border-neutral-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center text-blue-700">
+              <Landmark className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm text-neutral-900">
+                Company Bank Accounts ({activeCompany.shortName})
+              </h3>
+              <p className="text-[11px] text-neutral-500">
+                Manage accounts for RTGS / NEFT / IMPS payments. Active accounts appear in invoice creation.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenAddAccount}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 transition-colors cursor-pointer self-start sm:self-auto"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Bank Account</span>
+          </button>
+        </div>
+
+        {/* Bank Accounts List */}
+        {(!form.bankAccounts || form.bankAccounts.length === 0) ? (
+          <div className="p-6 text-center border-2 border-dashed border-neutral-200 rounded-xl">
+            <Landmark className="w-8 h-8 text-neutral-300 mx-auto mb-2" />
+            <p className="text-xs font-bold text-neutral-700">No bank accounts configured for {activeCompany.shortName}</p>
+            <p className="text-[11px] text-neutral-500 mt-0.5 mb-3">Add at least one bank account to print payment details on tax invoices.</p>
+            <button
+              type="button"
+              onClick={handleOpenAddAccount}
+              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Bank Account
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {form.bankAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className={`p-4 rounded-xl border transition-all ${
+                  acc.isActive === false
+                    ? 'bg-neutral-50/70 border-neutral-200 opacity-70'
+                    : acc.isDefault
+                    ? 'bg-amber-50/30 border-amber-300 shadow-xs'
+                    : 'bg-white border-neutral-200'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2 mb-2.5">
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-xs text-neutral-900">
+                        {acc.accountName || acc.bankName}
+                      </span>
+                      {acc.isDefault && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                          <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" /> Default
+                        </span>
+                      )}
+                      {acc.isActive === false ? (
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-neutral-200 text-neutral-600">
+                          Inactive
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-neutral-500 font-medium">
+                      {acc.bankName}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      title="Edit Account"
+                      onClick={() => handleOpenEditAccount(acc)}
+                      className="p-1 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 rounded-lg cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={acc.isActive === false ? 'Activate Account' : 'Deactivate Account'}
+                      onClick={() => handleToggleActive(acc.id)}
+                      className={`p-1 rounded-lg cursor-pointer ${
+                        acc.isActive === false
+                          ? 'text-emerald-600 hover:bg-emerald-50'
+                          : 'text-neutral-400 hover:text-amber-700 hover:bg-amber-50'
+                      }`}
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1 text-[11px] text-neutral-600 font-sans border-t border-neutral-100 pt-2">
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">Account No:</span>
+                    <span className="font-mono font-bold text-neutral-800">
+                      {maskAccountNumber(acc.accountNumber)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-neutral-400">IFSC Code:</span>
+                    <span className="font-mono font-semibold text-neutral-700">{acc.ifscCode}</span>
+                  </div>
+                  {acc.branch && (
+                    <div className="flex justify-between">
+                      <span className="text-neutral-400">Branch:</span>
+                      <span className="text-neutral-700 truncate max-w-[180px]">{acc.branch}</span>
+                    </div>
+                  )}
+                  {acc.accountHolderName && (
+                    <div className="flex justify-between">
+                      <span className="text-neutral-400">Holder:</span>
+                      <span className="text-neutral-700 truncate max-w-[180px]">{acc.accountHolderName}</span>
+                    </div>
+                  )}
+                  {acc.upiId && (
+                    <div className="flex justify-between">
+                      <span className="text-neutral-400">UPI ID:</span>
+                      <span className="font-mono text-neutral-700">{acc.upiId}</span>
+                    </div>
+                  )}
+                </div>
+
+                {acc.isActive !== false && !acc.isDefault && (
+                  <div className="mt-3 pt-2 border-t border-neutral-100 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleSetDefault(acc.id)}
+                      className="text-[10px] font-bold text-amber-700 hover:text-amber-800 hover:underline cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Star className="w-3 h-3" /> Set as Default for {activeCompany.shortName}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Bank Account Modal (Add or Edit) */}
+      {isAccountModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-neutral-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
+              <div className="flex items-center gap-2">
+                <Landmark className="w-5 h-5 text-amber-600" />
+                <h3 className="font-bold text-sm text-neutral-900">
+                  {editingAccountId ? 'Edit Bank Account' : `Add Bank Account (${activeCompany.shortName})`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAccountModalOpen(false)}
+                className="text-neutral-400 hover:text-neutral-700 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {accountFormError && (
+              <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{accountFormError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAccount} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-neutral-700 mb-1">
+                  Account Display Name / Nickname *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. SBI Current Account, HDFC Main"
+                  value={accountForm.accountName}
+                  onChange={(e) => setAccountForm((p) => ({ ...p, accountName: e.target.value }))}
+                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">Bank Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. State Bank of India"
+                    value={accountForm.bankName}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, bankName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">Branch Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Indiranagar, Bengaluru"
+                    value={accountForm.branch}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, branch: e.target.value }))}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-neutral-700 mb-1">Account Holder Name</label>
+                <input
+                  type="text"
+                  placeholder={form.name || 'Firm legal name'}
+                  value={accountForm.accountHolderName}
+                  onChange={(e) => setAccountForm((p) => ({ ...p, accountHolderName: e.target.value }))}
+                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-neutral-700 mb-1">Account Number *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 34567890123"
+                  value={accountForm.accountNumber}
+                  onChange={(e) => setAccountForm((p) => ({ ...p, accountNumber: e.target.value.replace(/\s+/g, '') }))}
+                  className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono font-bold focus:ring-1 focus:ring-amber-500 outline-none"
+                />
+              </div>
+
+              {!editingAccountId && (
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">Confirm Account Number *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Re-enter account number"
+                    value={accountForm.confirmAccountNumber}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, confirmAccountNumber: e.target.value.replace(/\s+/g, '') }))}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono font-bold focus:ring-1 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">IFSC Code *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. SBIN0004567"
+                    value={accountForm.ifscCode}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, ifscCode: e.target.value.toUpperCase().replace(/\s+/g, '') }))}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono uppercase focus:ring-1 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-neutral-700 mb-1">UPI ID (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. firm@bank"
+                    value={accountForm.upiId}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, upiId: e.target.value.trim() }))}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono focus:ring-1 focus:ring-amber-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-neutral-100 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={accountForm.isDefault}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, isDefault: e.target.checked }))}
+                    className="rounded text-amber-600 focus:ring-amber-500"
+                  />
+                  <span className="font-medium text-neutral-800">Set as default account for {activeCompany.shortName}</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={accountForm.isActive}
+                    onChange={(e) => setAccountForm((p) => ({ ...p, isActive: e.target.checked }))}
+                    className="rounded text-amber-600 focus:ring-amber-500"
+                  />
+                  <span className="font-medium text-neutral-800">Account is active (selectable on invoices)</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAccountModalOpen(false)}
+                  className="px-4 py-2 border border-neutral-200 text-neutral-600 rounded-xl hover:bg-neutral-50 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl shadow-xs cursor-pointer"
+                >
+                  {editingAccountId ? 'Update Account' : 'Add Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Invoice Settings Card */}
       <div className="bg-white p-6 rounded-2xl border border-neutral-200/80 shadow-xs space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-neutral-100">
@@ -501,17 +1101,6 @@ export const SettingsPage: React.FC = () => {
             />
           </div>
 
-          <div className="md:col-span-3">
-            <label className="block font-semibold text-neutral-700 mb-1">Invoice Terms & Conditions</label>
-            <textarea
-              rows={4}
-              value={form.termsAndConditions ?? ''}
-              onChange={(e) => handleChange('termsAndConditions', e.target.value)}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none font-mono text-[11px]"
-            />
-            <span className="text-[10px] text-neutral-400">Line breaks are preserved on printed invoices</span>
-          </div>
-
           <div className="md:col-span-2">
             <label className="block font-semibold text-neutral-700 mb-1">Default Invoice Notes / Message</label>
             <input
@@ -534,68 +1123,64 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Bank Account Card */}
+      {/* FEATURE 2 — Separate Terms & Conditions Card */}
       <div className="bg-white p-6 rounded-2xl border border-neutral-200/80 shadow-xs space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-neutral-100">
-          <div className="w-8 h-8 bg-blue-50 rounded-lg flex items-center justify-center text-blue-700">
-            <Landmark className="w-4 h-4" />
+          <div className="w-8 h-8 bg-amber-50 rounded-lg flex items-center justify-center text-amber-700">
+            <FileText className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-neutral-900">Bank Account for RTGS / NEFT / IMPS</h3>
-            <p className="text-[11px] text-neutral-500">Printed directly onto invoices for customer payments</p>
+            <h3 className="font-bold text-sm text-neutral-900">
+              Terms & Conditions ({activeCompany.shortName})
+            </h3>
+            <p className="text-[11px] text-neutral-500">
+              Separate legal terms for official Tax Invoices vs Quotations & Estimates.
+            </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div>
-            <label className="block font-semibold text-neutral-700 mb-1">Bank Name *</label>
-            <input
-              type="text"
-              value={form.bankName}
-              onChange={(e) => handleChange('bankName', e.target.value)}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none font-semibold"
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+          {/* Invoice Terms */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-neutral-800">
+                Invoice Terms & Conditions
+              </label>
+              <span className="text-[10px] text-neutral-400">Pre-populated on Tax Invoices</span>
+            </div>
+            <textarea
+              rows={6}
+              value={form.invoiceTerms ?? ''}
+              onChange={(e) => {
+                handleChange('invoiceTerms', e.target.value);
+                handleChange('termsAndConditions', e.target.value);
+              }}
+              placeholder="e.g. 1. Payment due upon receipt. 2. Subject to Bengaluru jurisdiction."
+              className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none font-mono text-[11px] leading-relaxed"
             />
+            <p className="text-[10px] text-neutral-400">
+              Preserved across line breaks on printed tax invoices.
+            </p>
           </div>
 
-          <div>
-            <label className="block font-semibold text-neutral-700 mb-1">Account Number *</label>
-            <input
-              type="text"
-              value={form.accountNumber}
-              onChange={(e) => handleChange('accountNumber', e.target.value)}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono font-bold focus:ring-1 focus:ring-amber-500 outline-none"
+          {/* Quotation Terms */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-neutral-800">
+                Quotation Terms & Conditions
+              </label>
+              <span className="text-[10px] text-neutral-400">Pre-populated on Quotations</span>
+            </div>
+            <textarea
+              rows={6}
+              value={form.quotationTerms ?? ''}
+              onChange={(e) => handleChange('quotationTerms', e.target.value)}
+              placeholder="e.g. 1. Rates valid for 30 days. 2. Fuel & operator accommodation as per contract."
+              className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none font-mono text-[11px] leading-relaxed"
             />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-neutral-700 mb-1">IFSC Code *</label>
-            <input
-              type="text"
-              value={form.ifscCode}
-              onChange={(e) => handleChange('ifscCode', e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono uppercase focus:ring-1 focus:ring-amber-500 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-neutral-700 mb-1">Branch Name</label>
-            <input
-              type="text"
-              value={form.branch}
-              onChange={(e) => handleChange('branch', e.target.value)}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-neutral-700 mb-1">UPI ID (Optional)</label>
-            <input
-              type="text"
-              value={form.upiId ?? ''}
-              onChange={(e) => handleChange('upiId', e.target.value)}
-              placeholder="e.g. saijyothi@sbi"
-              className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono focus:ring-1 focus:ring-amber-500 outline-none"
-            />
+            <p className="text-[10px] text-neutral-400">
+              Preserved across line breaks on printed quotations and proposals.
+            </p>
           </div>
         </div>
       </div>
@@ -612,4 +1197,3 @@ export const SettingsPage: React.FC = () => {
     </form>
   );
 };
-

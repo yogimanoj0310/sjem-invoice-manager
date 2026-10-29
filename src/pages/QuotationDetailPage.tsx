@@ -8,6 +8,7 @@ import { createDocumentId } from '../utils/createDocumentId';
 import { generateInvoiceNumber } from '../utils/invoiceNumber';
 import { formatCompanyInvoiceNumber, getFallbackNextSequence } from '../utils/companyNumbering';
 import { canTransitionQuotationStatus, getQuotationStatusOptions, isQuotationConverted } from '../utils/quotationStatus';
+import { getTodayDateString } from '../utils/date';
 import { appRoutes } from '../utils/routes';
 import { ArrowLeft, ArrowRightLeft, Copy, Edit, Loader2, Printer, Trash2 } from 'lucide-react';
 
@@ -148,9 +149,11 @@ export const QuotationDetailPage: React.FC<QuotationDetailPageProps> = ({ quotat
       let invoiceNumber = conversionInvoiceNumberRef.current;
       if (!invoiceNumber) {
         try {
-          invoiceNumber = await allocateDocumentNumber('invoice', targetCompany);
+          const todayDate = getTodayDateString();
+          invoiceNumber = await allocateDocumentNumber('invoice', targetCompany, todayDate);
         } catch {
-          invoiceNumber = formatCompanyInvoiceNumber(defaultPrefix, getFallbackNextSequence(invoices, targetCompany, 'invoice'));
+          const todayDate = getTodayDateString();
+          invoiceNumber = formatCompanyInvoiceNumber(defaultPrefix, getFallbackNextSequence(invoices, targetCompany, 'invoice', todayDate), todayDate);
         }
       }
       conversionInvoiceNumberRef.current = invoiceNumber;

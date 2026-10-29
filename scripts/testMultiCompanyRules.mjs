@@ -192,6 +192,23 @@ function makeQuotationData(overrides = {}) {
   };
 }
 
+// Helper to construct realistic payment payload
+function makePaymentData(overrides = {}) {
+  return {
+    id: 'pmt-test-01',
+    companyId: 'sjem',
+    invoiceId: 'inv-test-01',
+    invoiceNumber: 'SJEM/26-27/001',
+    amount: 5000,
+    paymentDate: '2026-10-28',
+    paymentMethod: 'Bank Transfer',
+    status: 'active',
+    createdBy: 'user_sjem_owner',
+    createdAt: '2026-10-28 10:00:00 UTC',
+    ...overrides
+  };
+}
+
 // Helper to construct realistic company details payload
 function makeCompanyData(companyId, ownerUid, overrides = {}) {
   return {
@@ -1194,6 +1211,240 @@ async function main() {
       resource: {
         data: makeCompanyData('mnts', 'user_mnts_owner')
       }
+    },
+    // -------------------------------------------------------------
+    // Payments Collection Security & Cross-Company Isolation
+    // -------------------------------------------------------------
+    {
+      name: '[Payment Read] Active SJEM member CAN read SJEM payments',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Read] Cross-company MNTS user CANNOT read SJEM payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem' })
+      },
+      functionMocks: mockMembership('sjem', 'user_mnts_owner', 'none', 'none')
+    },
+    {
+      name: '[Payment Read] Inactive SJEM member CANNOT read SJEM payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_inactive' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_inactive', 'staff', 'inactive')
+    },
+    {
+      name: '[Payment Create] Active SJEM member CAN create payment with valid amount',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`,
+        resource: {
+          data: makePaymentData({ companyId: 'sjem', createdBy: 'user_sjem_owner', amount: 5000 })
+        }
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Create] Cross-company MNTS user CANNOT create payment for SJEM',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`,
+        resource: {
+          data: makePaymentData({ companyId: 'sjem', createdBy: 'user_mnts_owner', amount: 5000 })
+        }
+      },
+      functionMocks: mockMembership('sjem', 'user_mnts_owner', 'none', 'none')
+    },
+    {
+      name: '[Payment Create] Non-positive payment amount <= 0 is strictly DENIED',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`,
+        resource: {
+          data: makePaymentData({ companyId: 'sjem', createdBy: 'user_sjem_owner', amount: 0 })
+        }
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Delete] Hard delete of payment is strictly DENIED to preserve audit trail',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Create - MNTS] Active MNTS member CAN create payment for MNTS invoice MNTS/26-27/002',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-002`,
+        resource: {
+          data: makePaymentData({
+            id: 'pmt-mnts-002',
+            companyId: 'mnts',
+            invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+            invoiceNumber: 'MNTS/26-27/002',
+            createdBy: 'user_mnts_owner',
+            amount: 35400
+          })
+        }
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Read - MNTS] Active MNTS member CAN read MNTS payments',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-002`
+      },
+      resource: {
+        data: makePaymentData({
+          id: 'pmt-mnts-002',
+          companyId: 'mnts',
+          invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+          invoiceNumber: 'MNTS/26-27/002',
+          amount: 35400
+        })
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Read - Cross-Company] SJEM member CANNOT read MNTS payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-002`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'mnts' })
+      },
+      functionMocks: mockMembership('mnts', 'user_sjem_owner', 'none', 'none')
+    },
+    {
+      name: '[Payment Create - Cross-Company] SJEM member CANNOT create payment for MNTS',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-002`,
+        resource: {
+          data: makePaymentData({
+            id: 'pmt-mnts-002',
+            companyId: 'mnts',
+            invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+            invoiceNumber: 'MNTS/26-27/002',
+            createdBy: 'user_sjem_owner',
+            amount: 35400
+          })
+        }
+      },
+      functionMocks: mockMembership('mnts', 'user_sjem_owner', 'none', 'none')
+    },
+    {
+      name: '[Payment Void Update] Authorized MNTS owner CAN mark payment voided with reason',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-002`,
+        resource: {
+          data: makePaymentData({
+            id: 'pmt-mnts-002',
+            companyId: 'mnts',
+            invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+            invoiceNumber: 'MNTS/26-27/002',
+            createdBy: 'user_mnts_owner',
+            amount: 35400,
+            status: 'voided',
+            voidReason: 'Cheque bounced',
+            voidedBy: 'user_mnts_owner',
+            updatedBy: 'user_mnts_owner'
+          })
+        }
+      },
+      resource: {
+        data: makePaymentData({
+          id: 'pmt-mnts-002',
+          companyId: 'mnts',
+          invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+          invoiceNumber: 'MNTS/26-27/002',
+          createdBy: 'user_mnts_owner',
+          amount: 35400,
+          status: 'active'
+        })
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Void Update] Unauthorized non-member CANNOT void payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_unauthorized' },
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-002`,
+        resource: {
+          data: makePaymentData({
+            id: 'pmt-mnts-002',
+            companyId: 'mnts',
+            invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+            invoiceNumber: 'MNTS/26-27/002',
+            createdBy: 'user_mnts_owner',
+            amount: 35400,
+            status: 'voided',
+            updatedBy: 'user_unauthorized'
+          })
+        }
+      },
+      resource: {
+        data: makePaymentData({
+          id: 'pmt-mnts-002',
+          companyId: 'mnts',
+          invoiceId: 'inv-mvndtmoy-6ca3a32b-8fbf-4a70-8d15-c3fb1c6839c4',
+          invoiceNumber: 'MNTS/26-27/002',
+          createdBy: 'user_mnts_owner',
+          amount: 35400,
+          status: 'active'
+        })
+      },
+      functionMocks: mockMembership('mnts', 'user_unauthorized', 'none', 'none')
     }
   ];
 

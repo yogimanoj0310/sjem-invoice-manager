@@ -14,7 +14,7 @@ import {
 } from 'firebase/firestore';
 import { db, getFirebaseDiagnostics, auth } from '../lib/firebase';
 import { useAuth } from './AuthContext';
-import { Invoice, Customer, ServiceItem, CompanyDetails, Quotation, NewQuotationData, Company } from '../types';
+import { Invoice, Customer, ServiceItem, CompanyDetails, Quotation, NewQuotationData, Company, Payment, InvoicePaymentSummary, PaymentMethod } from '../types';
 import {
   defaultCompanyDetails,
   defaultSjemCompany,
@@ -38,6 +38,9 @@ import {
   getFallbackNextSequence,
 } from '../utils/companyNumbering';
 import { getFinancialYearString } from '../utils/invoiceNumber';
+import { calculatePaymentSummary, validatePaymentInput } from '../utils/paymentTracking';
+import { createDocumentId } from '../utils/createDocumentId';
+import { getDefaultBankAccount, createBankAccountSnapshot } from '../utils/bankAccounts';
 
 export interface BillingContextType {
   activeCompanyId: string;
@@ -45,9 +48,10 @@ export interface BillingContextType {
   availableCompanies: Company[];
   switchCompany: (companyId: string) => void;
   isCompanySetupComplete: (company?: Partial<CompanyDetails> | null) => boolean;
-  allocateDocumentNumber: (docType: 'invoice' | 'quotation', targetCompanyId?: string) => Promise<string>;
+  allocateDocumentNumber: (docType: 'invoice' | 'quotation', targetCompanyId?: string, issueDate?: string | Date) => Promise<string>;
   invoices: Invoice[];
   quotations: Quotation[];
+  payments: Payment[];
   customers: Customer[];
   services: ServiceItem[];
   companyDetails: CompanyDetails;
@@ -56,6 +60,7 @@ export interface BillingContextType {
   isInvoicesLoading: boolean;
   isSettingsLoading: boolean;
   isQuotationsLoading: boolean;
+  isPaymentsLoading: boolean;
   quotationsError: string | null;
   settingsError: string | null;
   addInvoice: (invoice: Omit<Invoice, 'id'>, operationId: string) => Promise<string>;
@@ -65,6 +70,17 @@ export interface BillingContextType {
   updateQuotation: (id: string, data: Partial<Quotation>) => Promise<void>;
   deleteQuotation: (id: string) => Promise<void>;
   convertQuotationToInvoice: (id: string, operationId: string, invoiceNumber: string) => Promise<Invoice>;
+  recordPayment: (paymentInput: {
+    invoiceId: string;
+    amount: number;
+    paymentDate: string;
+    paymentMethod: PaymentMethod;
+    referenceNumber?: string;
+    notes?: string;
+  }) => Promise<Payment>;
+  voidPayment: (paymentId: string, reason: string) => Promise<void>;
+  getPaymentsForInvoice: (invoiceId: string, includeVoided?: boolean) => Payment[];
+  getInvoicePaymentSummary: (invoiceId: string) => InvoicePaymentSummary;
   addCustomer: (customer: Omit<Customer, 'id'>, operationId: string) => Promise<string>;
   updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
@@ -104,6 +120,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isInvoicesLoading, setIsInvoicesLoading] = useState<boolean>(true);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [isQuotationsLoading, setIsQuotationsLoading] = useState<boolean>(true);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [isPaymentsLoading, setIsPaymentsLoading] = useState<boolean>(true);
   const [quotationsError, setQuotationsError] = useState<string | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -141,8 +159,10 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     // Immediately clear company-specific records to prevent cross-company data leakage
     setInvoices([]);
     setQuotations([]);
+    setPayments([]);
     setIsInvoicesLoading(true);
     setIsQuotationsLoading(true);
+    setIsPaymentsLoading(true);
     setQuotationsError(null);
     setIsSettingsLoading(true);
     setCompanyDocPath(null);
@@ -219,6 +239,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setIsSettingsLoading(false);
       setIsInvoicesLoading(false);
       setIsQuotationsLoading(false);
+      setIsPaymentsLoading(false);
       setQuotationsError(null);
       return;
     }
@@ -483,12 +504,34 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     );
 
+    // Load Payments scoped strictly to active companyId
+    const paymentsQuery = query(
+      collection(db, 'payments'),
+      where('companyId', '==', currentTargetCompany)
+    );
+    const unsubPayments = onSnapshot(
+      paymentsQuery,
+      (snapshot) => {
+        const loadedPayments: Payment[] = [];
+        snapshot.forEach((pDoc) => {
+          loadedPayments.push({ id: pDoc.id, ...(pDoc.data() as Omit<Payment, 'id'>) });
+        });
+        setPayments(loadedPayments);
+        setIsPaymentsLoading(false);
+      },
+      (err) => {
+        console.warn('Payments sync error:', err);
+        setIsPaymentsLoading(false);
+      }
+    );
+
     return () => {
       if (typeof unsubSettings === 'function') unsubSettings();
       if (unsubCompanyProfile) unsubCompanyProfile();
       if (unsubCompanyDoc) unsubCompanyDoc();
       unsubInvoices();
       unsubQuotations();
+      unsubPayments();
     };
   }, [user, activeCompanyId]);
 
@@ -502,11 +545,21 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       const writeOperation = (async () => {
         if (!user) throw new Error('Authentication required');
+        const snapshot = { ...(invoiceData.companySnapshot || filterCompanySnapshot(companyDetails)) };
+        if (invoiceData.bankAccountSnapshot) {
+          snapshot.bankName = invoiceData.bankAccountSnapshot.bankName || snapshot.bankName;
+          snapshot.accountNumber = invoiceData.bankAccountSnapshot.accountNumber || snapshot.accountNumber;
+          snapshot.ifscCode = invoiceData.bankAccountSnapshot.ifscCode || snapshot.ifscCode;
+          snapshot.branch = invoiceData.bankAccountSnapshot.branch || snapshot.branch;
+          if (invoiceData.bankAccountSnapshot.upiId) {
+            snapshot.upiId = invoiceData.bankAccountSnapshot.upiId;
+          }
+        }
         const newInvoice: Invoice = {
           ...invoiceData,
           id,
           companyId: invoiceData.companyId || activeCompanyId,
-          companySnapshot: invoiceData.companySnapshot || filterCompanySnapshot(companyDetails),
+          companySnapshot: snapshot,
           // Keep existing userId metadata but do not use it for scoping shared data.
           userId: user.uid,
           createdAt: new Date().toISOString(),
@@ -566,6 +619,18 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const existingInvoice = invoices.find((invoice) => invoice.id === id);
     const { id: _documentId, invoiceNumber: _invoiceNumber, createdAt: _createdAt, userId: _userId, ...editableData } = data;
     const updatedAt = new Date().toISOString();
+
+    if (data.bankAccountSnapshot) {
+      const snap = { ...(data.companySnapshot || existingInvoice?.companySnapshot || {}) };
+      snap.bankName = data.bankAccountSnapshot.bankName || snap.bankName;
+      snap.accountNumber = data.bankAccountSnapshot.accountNumber || snap.accountNumber;
+      snap.ifscCode = data.bankAccountSnapshot.ifscCode || snap.ifscCode;
+      snap.branch = data.bankAccountSnapshot.branch || snap.branch;
+      if (data.bankAccountSnapshot.upiId) {
+        snap.upiId = data.bankAccountSnapshot.upiId;
+      }
+      (editableData as any).companySnapshot = snap;
+    }
     const sanitize = (value: any): any => {
       if (value === undefined || value === null) return null;
       if (Array.isArray(value)) return value.map(sanitize);
@@ -840,11 +905,26 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
           : undefined;
         const taxableAmount = quotation.totalTaxableAmount;
         const createdCompanySnapshot = quotation.companySnapshot || filterCompanySnapshot(companyDetails);
+        const defaultBank = getDefaultBankAccount(companyDetails);
+        const bankAccountSnapshot = createBankAccountSnapshot(defaultBank, createdCompanySnapshot || companyDetails);
+
+        if (bankAccountSnapshot) {
+          createdCompanySnapshot.bankName = bankAccountSnapshot.bankName || createdCompanySnapshot.bankName;
+          createdCompanySnapshot.accountNumber = bankAccountSnapshot.accountNumber || createdCompanySnapshot.accountNumber;
+          createdCompanySnapshot.ifscCode = bankAccountSnapshot.ifscCode || createdCompanySnapshot.ifscCode;
+          createdCompanySnapshot.branch = bankAccountSnapshot.branch || createdCompanySnapshot.branch;
+          if (bankAccountSnapshot.upiId) {
+            createdCompanySnapshot.upiId = bankAccountSnapshot.upiId;
+          }
+        }
+
         const createdInvoice: Invoice = {
           id: operationId,
           userId: user.uid,
           companyId: quotation.companyId || activeCompanyId,
           companySnapshot: createdCompanySnapshot,
+          bankAccountId: defaultBank?.id,
+          bankAccountSnapshot,
           sourceQuotationId: quotation.id,
           invoiceNumber,
           invoiceDate: getTodayDateString(),
@@ -868,7 +948,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
           amountInWords: numberToWords(quotation.grandTotal),
           status: 'pending',
           notes: quotation.notes,
-          terms: quotation.termsAndConditions,
+          terms: companyDetails.invoiceTerms || quotation.termsAndConditions || companyDetails.termsAndConditions,
           createdAt: convertedAt,
         };
 
@@ -1056,9 +1136,13 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  const allocateDocumentNumber = async (docType: 'invoice' | 'quotation', targetCompanyId?: string): Promise<string> => {
+  const allocateDocumentNumber = async (
+    docType: 'invoice' | 'quotation',
+    targetCompanyId?: string,
+    issueDate?: string | Date
+  ): Promise<string> => {
     const companyId = targetCompanyId || activeCompanyId;
-    const financialYear = getFinancialYearString();
+    const financialYear = getFinancialYearString(issueDate);
     const prefix = docType === 'invoice'
       ? (companyDetails.invoicePrefix || (companyId === 'mnts' ? 'MNTS' : 'SJEM'))
       : (companyDetails.quotationPrefix || (companyId === 'mnts' ? 'MNTS' : 'SJEM'));
@@ -1125,6 +1209,36 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     sanitized.id = activeCompanyId;
     sanitized.ownerUid = user.uid;
 
+    // Synchronize legacy bank fields from active default account
+    if (Array.isArray(updated.bankAccounts)) {
+      sanitized.bankAccounts = updated.bankAccounts.map((acc) => {
+        const cleanAcc: Record<string, any> = {};
+        for (const [k, v] of Object.entries(acc)) {
+          if (v !== undefined) {
+            cleanAcc[k] = v;
+          }
+        }
+        return cleanAcc;
+      });
+      const defAcc = updated.bankAccounts.find((a) => a.isDefault && a.isActive) || updated.bankAccounts.find((a) => a.isActive);
+      if (defAcc) {
+        sanitized.bankName = defAcc.bankName || sanitized.bankName;
+        sanitized.accountNumber = defAcc.accountNumber || sanitized.accountNumber;
+        sanitized.ifscCode = defAcc.ifscCode || sanitized.ifscCode;
+        sanitized.branch = defAcc.branch || sanitized.branch;
+        if (defAcc.upiId !== undefined) sanitized.upiId = defAcc.upiId;
+      }
+    }
+
+    // Synchronize terms & conditions
+    if (updated.invoiceTerms !== undefined) {
+      sanitized.invoiceTerms = updated.invoiceTerms;
+      sanitized.termsAndConditions = updated.invoiceTerms || sanitized.termsAndConditions;
+    }
+    if (updated.quotationTerms !== undefined) {
+      sanitized.quotationTerms = updated.quotationTerms;
+    }
+
     // Determine the authoritative document path to write to for active company
     // Ensure companyDocPath cannot cross company boundaries:
     const isDocPathValidForActiveCompany = Boolean(
@@ -1188,6 +1302,229 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return mergedVerified;
   };
 
+  const recordPayment = async (paymentInput: {
+    invoiceId: string;
+    amount: number;
+    paymentDate: string;
+    paymentMethod: PaymentMethod;
+    referenceNumber?: string;
+    notes?: string;
+  }): Promise<Payment> => {
+    if (!user) throw new Error('Authentication required');
+
+    const invoice = invoices.find((inv) => inv.id === paymentInput.invoiceId);
+    if (!invoice) throw new Error(`Invoice with ID "${paymentInput.invoiceId}" not found.`);
+
+    const validation = validatePaymentInput({
+      invoice,
+      amount: paymentInput.amount,
+      paymentDate: paymentInput.paymentDate,
+      paymentMethod: paymentInput.paymentMethod,
+      existingPayments: payments,
+      referenceNumber: paymentInput.referenceNumber,
+    });
+
+    if (!validation.isValid) {
+      throw new Error(validation.error || 'Invalid payment parameters.');
+    }
+
+    const paymentId = createDocumentId('pmt');
+    const paymentRecord: Payment = {
+      id: paymentId,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      companyId: invoice.companyId || activeCompanyId,
+      customerId: invoice.customerId,
+      customerName: invoice.customer?.companyName || invoice.customer?.name,
+      amount: paymentInput.amount,
+      paymentDate: paymentInput.paymentDate,
+      paymentMethod: paymentInput.paymentMethod,
+      referenceNumber: paymentInput.referenceNumber?.trim() || undefined,
+      notes: paymentInput.notes?.trim() || undefined,
+      createdAt: new Date().toISOString(),
+      createdBy: user.uid,
+      status: 'active',
+    };
+
+    const paymentRef = doc(db, 'payments', paymentId);
+    const invoiceRef = doc(db, 'invoices', invoice.id);
+
+    let finalTotalPaid = 0;
+    let finalStatus: Invoice['status'] = invoice.status;
+
+    try {
+      await runTransaction(db, async (transaction) => {
+        const invSnap = await transaction.get(invoiceRef);
+        if (!invSnap.exists()) {
+          throw new Error(`Invoice "${invoice.id}" does not exist in database.`);
+        }
+        const invData = invSnap.data() as Invoice & { totalPaid?: number };
+
+        const targetComp = invData.companyId || 'sjem';
+        if (targetComp !== paymentRecord.companyId) {
+          throw new Error('Company association mismatch on invoice.');
+        }
+
+        // Concurrency-safe calculation:
+        // Use authoritative totalPaid on the locked invoice document if present;
+        // fallback to active payments sum for legacy documents.
+        const invoicePayments = payments.filter((p) => p.invoiceId === invoice.id && p.status !== 'voided');
+        const calculatedPaidBefore = invoicePayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        const totalPaidBefore = (typeof invData.totalPaid === 'number' && Number.isFinite(invData.totalPaid))
+          ? invData.totalPaid
+          : calculatedPaidBefore;
+
+        const grandTotal = Number(invData.grandTotal) || 0;
+        const remainingBefore = Math.max(0, Math.round((grandTotal - totalPaidBefore) * 100) / 100);
+
+        if (paymentRecord.amount > remainingBefore + 0.01) {
+          throw new Error(`Payment of ₹${paymentRecord.amount.toLocaleString('en-IN')} exceeds latest outstanding balance of ₹${remainingBefore.toLocaleString('en-IN')}.`);
+        }
+
+        const newTotalPaid = Math.round((totalPaidBefore + paymentRecord.amount) * 100) / 100;
+        const isNowPaid = newTotalPaid >= (grandTotal - 0.01);
+        finalTotalPaid = newTotalPaid;
+        finalStatus = isNowPaid ? 'paid' : invData.status;
+
+        const sanitizedPayment: Record<string, any> = {};
+        for (const [k, v] of Object.entries(paymentRecord)) {
+          if (v !== undefined) sanitizedPayment[k] = v;
+        }
+
+        transaction.set(paymentRef, sanitizedPayment);
+
+        // Update totalPaid and optionally status while preserving all original financial fields
+        const invoiceUpdate: Record<string, any> = {
+          totalPaid: newTotalPaid,
+          updatedAt: new Date().toISOString(),
+        };
+        if (isNowPaid && invData.status !== 'paid') {
+          invoiceUpdate.status = 'paid';
+        }
+
+        transaction.update(invoiceRef, invoiceUpdate);
+      });
+    } catch (err: any) {
+      console.error('[Payment Record Error]', err);
+      const isPermissionDenied = err?.code === 'permission-denied' || String(err?.message || '').toLowerCase().includes('permission');
+      if (isPermissionDenied) {
+        throw new Error('Missing or insufficient permissions: Firestore security rules rejected recording this payment. Please ensure the latest firestore:rules are deployed.');
+      }
+      throw err;
+    }
+
+    setPayments((prev) => {
+      if (prev.some((p) => p.id === paymentId)) return prev;
+      return [...prev, paymentRecord];
+    });
+
+    setInvoices((prev) =>
+      prev.map((inv) =>
+        inv.id === invoice.id
+          ? {
+              ...inv,
+              status: finalStatus,
+              totalPaid: finalTotalPaid,
+            }
+          : inv
+      )
+    );
+
+    return paymentRecord;
+  };
+
+  const voidPayment = async (paymentId: string, reason: string): Promise<void> => {
+    if (!user) throw new Error('Authentication required');
+    const targetPayment = payments.find((p) => p.id === paymentId);
+    if (!targetPayment) throw new Error(`Payment "${paymentId}" not found.`);
+
+    const paymentRef = doc(db, 'payments', paymentId);
+    const invoiceRef = doc(db, 'invoices', targetPayment.invoiceId);
+    let finalRemainingPaid = 0;
+    let finalStatus: Invoice['status'] = 'pending';
+
+    try {
+      await runTransaction(db, async (transaction) => {
+        const pSnap = await transaction.get(paymentRef);
+        if (!pSnap.exists()) throw new Error('Payment document not found');
+
+        const invSnap = await transaction.get(invoiceRef);
+
+        const updatePayload = {
+          status: 'voided',
+          voidedAt: new Date().toISOString(),
+          voidedBy: user.uid,
+          voidReason: reason || 'Voided by authorized user',
+          updatedAt: new Date().toISOString(),
+          updatedBy: user.uid,
+        };
+
+        transaction.update(paymentRef, updatePayload);
+
+        if (invSnap.exists()) {
+          const invData = invSnap.data() as Invoice;
+          const otherActive = payments.filter((p) => p.invoiceId === targetPayment.invoiceId && p.id !== paymentId && p.status !== 'voided');
+          const remainingPaid = Math.round(otherActive.reduce((s, p) => s + (Number(p.amount) || 0), 0) * 100) / 100;
+          const grandTotal = Number(invData.grandTotal) || 0;
+          const isStillPaid = remainingPaid >= (grandTotal - 0.01);
+          finalRemainingPaid = remainingPaid;
+          finalStatus = isStillPaid ? 'paid' : 'pending';
+
+          const invoiceUpdate: Record<string, any> = {
+            totalPaid: remainingPaid,
+            updatedAt: new Date().toISOString(),
+          };
+          if (!isStillPaid && invData.status === 'paid') {
+            invoiceUpdate.status = 'pending';
+          }
+          transaction.update(invoiceRef, invoiceUpdate);
+        }
+      });
+    } catch (err: any) {
+      console.error('[Payment Void Error]', err);
+      const isPermissionDenied = err?.code === 'permission-denied' || String(err?.message || '').toLowerCase().includes('permission');
+      if (isPermissionDenied) {
+        throw new Error('Missing or insufficient permissions: Firestore security rules rejected voiding this payment.');
+      }
+      throw err;
+    }
+
+    setPayments((prev) =>
+      prev.map((p) => (p.id === paymentId ? { ...p, status: 'voided', voidReason: reason } : p))
+    );
+
+    setInvoices((prev) =>
+      prev.map((inv) =>
+        inv.id === targetPayment.invoiceId
+          ? {
+              ...inv,
+              status: finalStatus,
+              totalPaid: finalRemainingPaid,
+            }
+          : inv
+      )
+    );
+  };
+
+  const getPaymentsForInvoice = (invoiceId: string, includeVoided = true): Payment[] => {
+    return payments.filter((p) => p.invoiceId === invoiceId && (includeVoided || p.status !== 'voided'));
+  };
+
+  const getInvoicePaymentSummary = (invoiceId: string): InvoicePaymentSummary => {
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (!inv) {
+      return {
+        totalPaid: 0,
+        outstandingBalance: 0,
+        paymentStatus: 'unpaid',
+        isOverdue: false,
+        displayStatus: 'unpaid',
+        payments: [],
+      };
+    }
+    return calculatePaymentSummary(inv, payments);
+  };
+
   const getCustomerById = (id: string) => customers.find((c) => c.id === id);
   const getInvoiceById = (id: string) => invoices.find((inv) => inv.id === id);
   const getServiceById = (id: string) => services.find((s) => s.id === id);
@@ -1203,6 +1540,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         allocateDocumentNumber,
         invoices,
         quotations,
+        payments,
         customers,
         services,
         companyDetails,
@@ -1211,6 +1549,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isInvoicesLoading,
         isSettingsLoading,
         isQuotationsLoading,
+        isPaymentsLoading,
         quotationsError,
         settingsError,
         settingsDiagnostic,
@@ -1221,6 +1560,10 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateQuotation,
         deleteQuotation,
         convertQuotationToInvoice,
+        recordPayment,
+        voidPayment,
+        getPaymentsForInvoice,
+        getInvoicePaymentSummary,
         addCustomer,
         updateCustomer,
         deleteCustomer,

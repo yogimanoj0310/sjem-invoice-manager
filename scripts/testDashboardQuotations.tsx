@@ -180,6 +180,19 @@ function createMockBilling(overrides: Partial<BillingContextType> = {}): Billing
     getCustomerById: () => undefined,
     getInvoiceById: () => undefined,
     getServiceById: () => undefined,
+    payments: [],
+    isPaymentsLoading: false,
+    recordPayment: async () => ({} as any),
+    voidPayment: async () => {},
+    getPaymentsForInvoice: () => [],
+    getInvoicePaymentSummary: () => ({
+      totalPaid: 59000,
+      outstandingBalance: 0,
+      paymentStatus: 'paid',
+      isOverdue: false,
+      displayStatus: 'paid',
+      payments: [],
+    }),
     ...overrides,
   };
 }
