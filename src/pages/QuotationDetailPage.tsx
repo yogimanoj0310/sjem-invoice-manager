@@ -1,250 +1,300 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
-import { QuotationStatus } from '../types';
 import { QuotationPreview } from '../components/QuotationPreview';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { createDocumentId } from '../utils/createDocumentId';
-import { generateInvoiceNumber } from '../utils/invoiceNumber';
-import { formatCompanyInvoiceNumber, getFallbackNextSequence } from '../utils/companyNumbering';
-import { canTransitionQuotationStatus, getQuotationStatusOptions, isQuotationConverted } from '../utils/quotationStatus';
-import { getTodayDateString } from '../utils/date';
-import { appRoutes } from '../utils/routes';
-import { ArrowLeft, ArrowRightLeft, Copy, Edit, Loader2, Printer, Trash2 } from 'lucide-react';
+import { formatDate } from '../utils/date';
+import { QuotationStatus } from '../types';
+import {
+  ArrowLeft,
+  Printer,
+  Edit3,
+  Trash2,
+  ArrowRightLeft,
+  Copy,
+  Send,
+  CheckCircle2,
+  XCircle,
+  ExternalLink,
+} from 'lucide-react';
 
 interface QuotationDetailPageProps {
-  quotationId: string;
-  onNavigate: (path: string) => void;
-  initialAction?: 'print' | 'convert';
+  quotationId?: string;
+  onNavigate: (page: string, id?: string) => void;
 }
 
-export const QuotationDetailPage: React.FC<QuotationDetailPageProps> = ({ quotationId, onNavigate, initialAction }) => {
+export const QuotationDetailPage: React.FC<QuotationDetailPageProps> = ({
+  quotationId,
+  onNavigate,
+}) => {
   const {
     quotations,
-    invoices,
     companyDetails,
-    isQuotationsLoading,
-    getCustomerById,
     updateQuotation,
     deleteQuotation,
+    addQuotation,
     convertQuotationToInvoice,
-    allocateDocumentNumber,
+    updateCompanyDetails,
   } = useBilling();
   const { showToast } = useToast();
-  const quotation = quotations.find((item) => item.id === quotationId);
-  const customer = quotation?.customer || (quotation?.customerId ? getCustomerById(quotation.customerId) : undefined);
-  const isConverted = quotation ? isQuotationConverted(quotation) : false;
-  const initialActionHandledRef = useRef(false);
-  const statusUpdatingRef = useRef(false);
-  const deletingRef = useRef(false);
-  const convertingRef = useRef(false);
-  const conversionOperationIdRef = useRef<string | null>(null);
-  const conversionInvoiceNumberRef = useRef<string | null>(null);
-  const conversionHandlerCountRef = useRef(0);
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [isConverting, setIsConverting] = useState(false);
+
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showConvertConfirm, setShowConvertConfirm] = useState(false);
-  const [convertedInvoice, setConvertedInvoice] = useState<{ id: string; invoiceNumber: string } | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
 
-  const handlePrint = () => {
-    if (!quotation || !customer) {
-      showToast('Quotation details are still loading', 'info');
-      return;
-    }
-    const printable = document.getElementById(`quotation-a4-${quotation.id}`);
-    if (!printable) {
-      showToast('Quotation preview is not ready to print', 'error');
-      return;
-    }
-
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      window.print();
-      return;
-    }
-    const styleNodes = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'));
-    const stylesHtml = styleNodes.map((node) => node.outerHTML).join('\n');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Quotation ${quotation.quotationNumber}</title><style>@page{size:A4 portrait;margin:12mm}</style>${stylesHtml}</head><body>${printable.outerHTML.replace(/<!--.*?-->/gs, '')}</body></html>`;
-    printWindow.document.open();
-    printWindow.document.write(html);
-    printWindow.document.close();
-    window.setTimeout(() => {
-      printWindow.focus();
-      printWindow.print();
-    }, 250);
-  };
-
-  useEffect(() => {
-    if (initialActionHandledRef.current || isQuotationsLoading || !quotation || !customer || !initialAction) return;
-    initialActionHandledRef.current = true;
-    if (initialAction === 'print') handlePrint();
-    if (initialAction === 'convert' && !isQuotationConverted(quotation)) setShowConvertConfirm(true);
-  }, [initialAction, isQuotationsLoading, quotation, customer]);
-
-  const handleStatusChange = async (status: QuotationStatus) => {
-    if (!quotation || statusUpdatingRef.current || isQuotationConverted(quotation)) return;
-    if (!canTransitionQuotationStatus(quotation.status, status)) {
-      showToast(`Cannot change quotation status from ${quotation.status} to ${status}`, 'error');
-      return;
-    }
-    statusUpdatingRef.current = true;
-    setIsUpdatingStatus(true);
-    try {
-      await updateQuotation(quotation.id, { status });
-      showToast('Quotation status updated', 'success');
-    } catch (error) {
-      console.error('Failed to update quotation status:', error);
-      showToast('Failed to update quotation status', 'error');
-    } finally {
-      statusUpdatingRef.current = false;
-      setIsUpdatingStatus(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!quotation || deletingRef.current) return;
-    deletingRef.current = true;
-    setIsDeleting(true);
-    try {
-      await deleteQuotation(quotation.id);
-      showToast('Quotation deleted', 'success');
-      onNavigate(appRoutes.quotations);
-    } catch (error) {
-      console.error('Failed to delete quotation:', error);
-      showToast('Failed to delete quotation', 'error');
-    } finally {
-      deletingRef.current = false;
-      setIsDeleting(false);
-      setShowDeleteConfirm(false);
-    }
-  };
-
-  const handleConvert = async () => {
-    const operationId = conversionOperationIdRef.current || createDocumentId('inv');
-    conversionOperationIdRef.current = operationId;
-    conversionHandlerCountRef.current += 1;
-    if (import.meta.env.DEV) {
-      console.log('[Quotation Convert]', {
-        quotationId,
-        operationId,
-        handlerInvocationCount: conversionHandlerCountRef.current,
-        timestamp: new Date().toISOString(),
-      });
-    }
-    if (!quotation || convertingRef.current) return;
-    const existingInvoiceId = quotation.convertedToInvoiceId || quotation.convertedInvoiceId;
-    if (isQuotationConverted(quotation) && existingInvoiceId) {
-      onNavigate(appRoutes.invoice(existingInvoiceId));
-      return;
-    }
-    if (isQuotationConverted(quotation)) return;
-
-    convertingRef.current = true;
-    setIsConverting(true);
-    try {
-      const targetCompany = quotation.companyId || 'sjem';
-      const defaultPrefix = quotation.companySnapshot?.invoicePrefix || companyDetails.invoicePrefix || (targetCompany === 'mnts' ? 'MNTS' : 'SJEM');
-      let invoiceNumber = conversionInvoiceNumberRef.current;
-      if (!invoiceNumber) {
-        try {
-          const todayDate = getTodayDateString();
-          invoiceNumber = await allocateDocumentNumber('invoice', targetCompany, todayDate);
-        } catch {
-          const todayDate = getTodayDateString();
-          invoiceNumber = formatCompanyInvoiceNumber(defaultPrefix, getFallbackNextSequence(invoices, targetCompany, 'invoice', todayDate), todayDate);
-        }
-      }
-      conversionInvoiceNumberRef.current = invoiceNumber;
-      const invoice = await convertQuotationToInvoice(quotation.id, operationId, invoiceNumber);
-      setConvertedInvoice({ id: invoice.id, invoiceNumber: invoice.invoiceNumber });
-      setShowConvertConfirm(false);
-      showToast('Quotation converted successfully.', 'success');
-    } catch (error) {
-      console.error('Failed to convert quotation:', error);
-      showToast('Failed to convert quotation to invoice', 'error');
-    } finally {
-      convertingRef.current = false;
-      setIsConverting(false);
-    }
-  };
-
-  if (isQuotationsLoading) {
-    return <div className="flex justify-center py-16"><Loader2 className="w-7 h-7 animate-spin text-amber-600" /></div>;
-  }
+  const quotation = quotationId
+    ? quotations.find((q) => q.id === quotationId)
+    : undefined;
 
   if (!quotation) {
     return (
-      <div className="text-center py-16 space-y-4">
-        <p className="text-sm font-semibold text-neutral-600">Quotation not found.</p>
-        <button type="button" onClick={() => onNavigate(appRoutes.quotations)} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">Back to Quotations</button>
+      <div className="p-12 text-center bg-white rounded-2xl border border-slate-200">
+        <p className="text-slate-600 font-semibold">Quotation not found.</p>
+        <button
+          onClick={() => onNavigate('quotations')}
+          className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-xl cursor-pointer"
+        >
+          Back to Quotations
+        </button>
       </div>
     );
   }
 
-  if (!customer) {
-    return (
-      <div className="text-center py-16 space-y-4">
-        <p className="text-sm font-semibold text-neutral-600">Customer details for this quotation are unavailable.</p>
-        <button type="button" onClick={() => onNavigate(appRoutes.quotations)} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">Back to Quotations</button>
-      </div>
-    );
-  }
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleStatusChange = async (newStatus: QuotationStatus) => {
+    setIsBusy(true);
+    try {
+      await updateQuotation(quotation.id, { status: newStatus });
+      showToast(`Quotation marked as ${newStatus}`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Error updating status', 'error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleDuplicate = async () => {
+    setIsBusy(true);
+    try {
+      const prefix = companyDetails.quotationPrefix || 'SJEM/QTN/26-27/';
+      const nextNum = quotations.length + 1;
+      const newNumber = prefix.endsWith('/')
+        ? `${prefix}${String(nextNum).padStart(3, '0')}`
+        : `${prefix}/${String(nextNum).padStart(3, '0')}`;
+
+      const newId = await addQuotation({
+        quotationNumber: newNumber,
+        quotationDate: new Date().toISOString().split('T')[0],
+        validUntil: quotation.validUntil,
+        status: 'DRAFT',
+        customerId: quotation.customerId,
+        customer: quotation.customer,
+        placeOfSupply: quotation.placeOfSupply,
+        placeOfSupplyCode: quotation.placeOfSupplyCode,
+        companySnapshot: companyDetails,
+        items: quotation.items,
+        subtotal: quotation.subtotal,
+        totalTaxableAmount: quotation.totalTaxableAmount,
+        cgst: quotation.cgst,
+        sgst: quotation.sgst,
+        igst: quotation.igst,
+        totalGst: quotation.totalGst,
+        roundOff: quotation.roundOff,
+        grandTotal: quotation.grandTotal,
+        amountInWords: quotation.amountInWords,
+        notes: quotation.notes,
+        termsAndConditions: quotation.termsAndConditions,
+      });
+
+      showToast(`Duplicated as ${newNumber}`, 'success');
+      onNavigate('quotation-detail', newId);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to duplicate quotation', 'error');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleConfirmConvert = async () => {
+    setIsBusy(true);
+    try {
+      const convertedInvoice = await convertQuotationToInvoice(quotation.id);
+      showToast(`Converted to Invoice ${convertedInvoice.invoiceNumber}!`, 'success');
+      setShowConvertConfirm(false);
+      onNavigate('invoice-detail', convertedInvoice.id);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to convert quotation', 'error');
+      setShowConvertConfirm(false);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    setIsBusy(true);
+    try {
+      await deleteQuotation(quotation.id);
+      showToast(`Quotation ${quotation.quotationNumber} deleted`, 'info');
+      setShowDeleteConfirm(false);
+      onNavigate('quotations');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete quotation', 'error');
+      setIsBusy(false);
+    }
+  };
 
   return (
-    <div className="space-y-6 pb-12">
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 pb-10">
+      {/* Action Header (Hidden in Print) */}
+      <div className="no-print bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <button onClick={() => onNavigate(appRoutes.quotations)} className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer"><ArrowLeft className="w-5 h-5" /></button>
+          <button
+            onClick={() => onNavigate('quotations')}
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
           <div>
-            <h1 className="text-xl font-black text-neutral-900 tracking-tight">Quotation {quotation.quotationNumber}</h1>
-            <p className="text-xs text-neutral-500">Billed to {customer.companyName || customer.name}</p>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-lg font-bold text-slate-900 font-mono">
+                {quotation.quotationNumber}
+              </h1>
+              <StatusBadge status={quotation.status} />
+            </div>
+            <p className="text-xs text-slate-500">
+              Dated {formatDate(quotation.quotationDate)} for{' '}
+              <span className="font-semibold text-slate-700">
+                {quotation.customer?.companyName || quotation.customer?.name}
+              </span>
+            </p>
           </div>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-2 px-3 py-2 text-xs font-bold rounded-xl border border-neutral-200 bg-white">
-            <span>Status</span>
-            <select value={isConverted ? 'CONVERTED' : quotation.status} disabled={isUpdatingStatus || isConverted} onChange={(event) => void handleStatusChange(event.target.value as QuotationStatus)} className="bg-transparent outline-none">
-              {getQuotationStatusOptions(isConverted ? 'CONVERTED' : quotation.status).map((status) => <option key={status} value={status}>{status}</option>)}
-            </select>
-          </label>
-          <button onClick={handlePrint} className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl cursor-pointer"><Printer className="w-4 h-4" />Print / PDF</button>
-          {!isConverted && <button onClick={() => onNavigate(appRoutes.editQuotation(quotation.id))} className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-xl border border-neutral-200 cursor-pointer"><Edit className="w-4 h-4" />Edit</button>}
-          <button onClick={() => onNavigate(appRoutes.duplicateQuotation(quotation.id))} className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-xl border border-neutral-200 cursor-pointer"><Copy className="w-4 h-4" />Duplicate</button>
-          {!isConverted && <button onClick={() => setShowConvertConfirm(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl cursor-pointer"><ArrowRightLeft className="w-4 h-4" />Convert to Invoice</button>}
-          <button onClick={() => setShowDeleteConfirm(true)} className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer" title="Delete quotation"><Trash2 className="w-4 h-4" /></button>
+          {quotation.status === 'DRAFT' && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => handleStatusChange('SENT')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-xl cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Mark Sent</span>
+            </button>
+          )}
+
+          {(quotation.status === 'DRAFT' || quotation.status === 'SENT') && (
+            <>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleStatusChange('ACCEPTED')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-xl cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Mark Accepted</span>
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleStatusChange('REJECTED')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Reject</span>
+              </button>
+            </>
+          )}
+
+          {quotation.status !== 'CONVERTED' ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => setShowConvertConfirm(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-2xs transition-colors cursor-pointer"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
+              <span>Convert to Tax Invoice</span>
+            </button>
+          ) : (
+            quotation.convertedInvoiceId && (
+              <button
+                type="button"
+                onClick={() => onNavigate('invoice-detail', quotation.convertedInvoiceId)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-xl transition-colors cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>View Invoice ({quotation.convertedInvoiceNumber || 'Linked'})</span>
+              </button>
+            )
+          )}
+
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={handleDuplicate}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Duplicate</span>
+          </button>
+
+          {quotation.status !== 'CONVERTED' && (
+            <button
+              type="button"
+              onClick={() => onNavigate('new-quotation', quotation.id)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print / Save PDF</span>
+          </button>
         </div>
       </div>
 
-      {/* Official A4 Quotation Preview with immutable companySnapshot preference */}
-      <QuotationPreview quotation={quotation} company={quotation.companySnapshot || companyDetails} />
+      {/* Printable A4 Quotation Document */}
+      <QuotationPreview quotation={quotation} company={companyDetails} />
 
       <ConfirmDialog
         isOpen={showDeleteConfirm}
         title="Delete Quotation"
-        message={`Are you sure you want to permanently delete quotation ${quotation.quotationNumber}? Related invoices, customers, and services will not be changed.`}
-        confirmLabel={isDeleting ? 'Deleting...' : 'Delete Quotation'}
-        isDestructive
-        onConfirm={handleDelete}
-        onCancel={() => { if (!isDeleting) setShowDeleteConfirm(false); }}
+        message={`Are you sure you want to delete quotation ${quotation.quotationNumber}?`}
+        confirmLabel="Delete"
+        isDestructive={true}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setShowDeleteConfirm(false)}
       />
+
       <ConfirmDialog
         isOpen={showConvertConfirm}
-        title="Convert Quotation to Invoice"
-        message="Convert this quotation to an invoice? A new invoice will be created using the quotation details."
-        confirmLabel={isConverting ? 'Converting...' : 'Convert to Invoice'}
-        onConfirm={handleConvert}
-        onCancel={() => { if (!isConverting) setShowConvertConfirm(false); }}
-      />
-      <ConfirmDialog
-        isOpen={!!convertedInvoice}
-        title="Quotation converted successfully"
-        message={convertedInvoice ? `Invoice ${convertedInvoice.invoiceNumber} was created.` : 'The invoice was created.'}
-        confirmLabel="View Invoice"
-        cancelLabel="Close"
-        onConfirm={() => convertedInvoice && onNavigate(appRoutes.invoice(convertedInvoice.id))}
-        onCancel={() => setConvertedInvoice(null)}
+        title="Convert Quotation to Tax Invoice"
+        message={`Convert quotation ${quotation.quotationNumber} into a new GST Tax Invoice?`}
+        confirmLabel="Convert Now"
+        isDestructive={false}
+        onConfirm={handleConfirmConvert}
+        onCancel={() => setShowConvertConfirm(false)}
       />
     </div>
   );

@@ -10,7 +10,9 @@ export interface BankAccount {
   isActive: boolean;
   isDefault: boolean;
   createdAt?: string;
+  createdBy?: string;
   updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface BankAccountSnapshot {
@@ -58,6 +60,10 @@ export interface CompanyDetails {
   quotationTerms?: string; // Independent Quotation Terms & Conditions
   defaultNotes?: string;
   invoiceFooter?: string;
+  // Authorized Signatory & Signature
+  authorizedSignatoryName?: string;
+  signatureUrl?: string;
+  signatureEnabled?: boolean;
 }
 
 export type CompanyRole = 'owner' | 'admin' | 'staff';
@@ -69,7 +75,9 @@ export interface Company extends CompanyDetails {
   isActive?: boolean;
   ownerUid?: string;
   createdAt?: string;
+  createdBy?: string;
   updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface CompanyMembership {
@@ -79,7 +87,9 @@ export interface CompanyMembership {
   role: CompanyRole;
   status: MembershipStatus;
   createdAt?: string;
+  createdBy?: string;
   updatedAt?: string;
+  updatedBy?: string;
 }
 
 export interface CompanyCounter {
@@ -94,6 +104,7 @@ export interface CompanyCounter {
 export interface Customer {
   id: string;
   userId?: string;
+  companyId?: string;
   name: string;
   companyName?: string;
   gstin?: string;
@@ -170,13 +181,18 @@ export interface Invoice {
   roundOff: number;
   grandTotal: number;
   amountInWords: string;
-  status: 'paid' | 'pending' | 'overdue' | 'draft';
+  status: 'paid' | 'pending' | 'overdue' | 'draft' | 'void' | 'cancelled';
   bankAccountId?: string; // Selected Bank Account ID
   bankAccountSnapshot?: BankAccountSnapshot; // Immutable snapshot of selected bank account at invoice issuance
   notes?: string;
   terms?: string;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
   createdAt?: string;
+  createdBy?: string;
   updatedAt?: string;
+  updatedBy?: string;
 }
 
 export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED' | 'CONVERTED';
@@ -240,11 +256,31 @@ export interface GstCalculationResult {
 }
 
 export type PaymentMethod = 'Cash' | 'Bank Transfer' | 'UPI' | 'Cheque' | 'Other';
+export type PaymentMethodType = PaymentMethod;
 export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid';
-export type InvoiceDisplayStatus = 'unpaid' | 'partially_paid' | 'paid' | 'overdue' | 'draft';
+export type InvoiceDisplayStatus = 'unpaid' | 'partially_paid' | 'paid' | 'overdue' | 'draft' | 'void' | 'cancelled';
+export type InvoiceStatus = Invoice['status'] | 'unpaid' | 'partially_paid' | 'void' | 'cancelled';
+export type InvoiceLineItem = InvoiceItem;
+export type UnitType = string;
+
+export interface InvoiceDeletionPreview {
+  invoiceId: string;
+  invoiceNumber: string;
+  canDelete: boolean;
+  activePaymentsCount: number;
+  activePayments: Payment[];
+  voidedPaymentsCount: number;
+  voidedPayments: Payment[];
+  confirmationTitle: string;
+  confirmationMessage: string;
+  confirmButtonLabel: string;
+  isBlocked: boolean;
+  blockingReason?: string;
+}
 
 export interface Payment {
   id: string;
+  receiptNumber?: string;
   invoiceId: string;
   invoiceNumber: string;
   companyId: string; // 'sjem' | 'mnts'

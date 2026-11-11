@@ -11,10 +11,11 @@ import {
   query, 
   where,
   runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, getFirebaseDiagnostics, auth } from '../lib/firebase';
 import { useAuth } from './AuthContext';
-import { Invoice, Customer, ServiceItem, CompanyDetails, Quotation, NewQuotationData, Company, Payment, InvoicePaymentSummary, PaymentMethod } from '../types';
+import { Invoice, Customer, ServiceItem, CompanyDetails, Quotation, NewQuotationData, Company, Payment, InvoicePaymentSummary, PaymentMethod, InvoiceDeletionPreview } from '../types';
 import {
   defaultCompanyDetails,
   defaultSjemCompany,
@@ -41,6 +42,11 @@ import { getFinancialYearString } from '../utils/invoiceNumber';
 import { calculatePaymentSummary, validatePaymentInput } from '../utils/paymentTracking';
 import { createDocumentId } from '../utils/createDocumentId';
 import { getDefaultBankAccount, createBankAccountSnapshot, getCompanyBankAccounts } from '../utils/bankAccounts';
+import {
+  computeInvoiceDeletionPreview,
+  chunkArray,
+  prepareInvoiceVoidPayloads,
+} from '../utils/invoiceDeletion';
 
 export interface BillingContextType {
   activeCompanyId: string;
@@ -63,13 +69,15 @@ export interface BillingContextType {
   isPaymentsLoading: boolean;
   quotationsError: string | null;
   settingsError: string | null;
-  addInvoice: (invoice: Omit<Invoice, 'id'>, operationId: string) => Promise<string>;
+  addInvoice: (invoice: Omit<Invoice, 'id'>, operationId?: string) => Promise<string>;
   updateInvoice: (id: string, data: Partial<Invoice>) => Promise<void>;
-  deleteInvoice: (id: string) => Promise<void>;
-  addQuotation: (quotation: NewQuotationData, operationId: string) => Promise<string>;
+  deleteInvoice: (id: string) => Promise<{ deletedInvoiceId: string; deletedVoidedPaymentIds: string[] }>;
+  getInvoiceDeletionPreview: (invoiceId: string) => InvoiceDeletionPreview;
+  voidInvoice: (invoiceId: string, reason?: string) => Promise<void>;
+  addQuotation: (quotation: NewQuotationData, operationId?: string) => Promise<string>;
   updateQuotation: (id: string, data: Partial<Quotation>) => Promise<void>;
   deleteQuotation: (id: string) => Promise<void>;
-  convertQuotationToInvoice: (id: string, operationId: string, invoiceNumber: string) => Promise<Invoice>;
+  convertQuotationToInvoice: (id: string, operationId?: string, invoiceNumber?: string) => Promise<Invoice & { invoiceId?: string }>;
   recordPayment: (paymentInput: {
     invoiceId: string;
     amount: number;
@@ -79,9 +87,10 @@ export interface BillingContextType {
     notes?: string;
   }) => Promise<Payment>;
   voidPayment: (paymentId: string, reason: string) => Promise<void>;
+  deleteVoidPayment: (paymentId: string) => Promise<{ deletedPaymentId: string; invoiceId: string; receiptNumber: string }>;
   getPaymentsForInvoice: (invoiceId: string, includeVoided?: boolean) => Payment[];
-  getInvoicePaymentSummary: (invoiceId: string) => InvoicePaymentSummary;
-  addCustomer: (customer: Omit<Customer, 'id'>, operationId: string) => Promise<string>;
+  getInvoicePaymentSummary: (invoiceOrId: string | Invoice) => InvoicePaymentSummary;
+  addCustomer: (customer: Omit<Customer, 'id'>, operationId?: string) => Promise<string>;
   updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
   addService: (service: Omit<ServiceItem, 'id'>, operationId?: string) => Promise<string>;
@@ -135,6 +144,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const invoiceCreateInFlight = useRef(new Map<string, Promise<string>>());
   const invoiceCreateCompleted = useRef(new Set<string>());
+  const invoiceDeleteInFlight = useRef<Set<string>>(new Set());
+  const paymentDeleteInFlight = useRef<Set<string>>(new Set());
   const customerCreateInFlight = useRef(new Map<string, Promise<string>>());
   const customerCreateCompleted = useRef(new Set<string>());
   const quotationCreateInFlight = useRef(new Map<string, Promise<string>>());
@@ -558,8 +569,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
 
   // Actions
-    const addInvoice = async (invoiceData: Omit<Invoice, 'id'>, operationId: string): Promise<string> => {
-      const id = operationId;
+    const addInvoice = async (invoiceData: Omit<Invoice, 'id'>, operationId?: string): Promise<string> => {
+      const id = operationId || createDocumentId('inv');
       if (invoiceCreateCompleted.current.has(id)) return id;
       const existingOperation = invoiceCreateInFlight.current.get(id);
       if (existingOperation) return existingOperation;
@@ -677,19 +688,152 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  const deleteInvoice = async (id: string): Promise<void> => {
+  const getInvoiceDeletionPreview = (invoiceId: string): InvoiceDeletionPreview => {
+    const targetInvoice = invoices.find((inv) => inv.id === invoiceId);
+    return computeInvoiceDeletionPreview({
+      invoiceId,
+      invoice: targetInvoice,
+      payments,
+    });
+  };
+
+  const voidInvoice = async (invoiceId: string, reason?: string): Promise<void> => {
     if (!user) throw new Error('Authentication required');
-    try {
-      await deleteDoc(doc(db, 'invoices', id));
-      setInvoices((prev) => prev.filter((inv) => inv.id !== id));
-    } catch (err: any) {
-      console.error('Failed to delete invoice from Firestore:', err?.code || '', err?.message || String(err));
-      throw err;
+    const targetInvoice = invoices.find((inv) => inv.id === invoiceId);
+    const invoiceRef = doc(db, 'invoices', invoiceId);
+    const companyId = targetInvoice?.companyId;
+
+    // Retrieve active payments linked to this invoice
+    const activeLinkedPayments = payments.filter(
+      (p) => p.invoiceId === invoiceId && (!companyId || p.companyId === companyId) && p.status !== 'voided' && !p.voidedAt
+    );
+
+    const { invoicePayload, paymentPayload } = prepareInvoiceVoidPayloads({
+      userUid: user.uid,
+      reason,
+    });
+
+    const batch = writeBatch(db);
+    batch.update(invoiceRef, invoicePayload);
+    for (const payment of activeLinkedPayments) {
+      batch.update(doc(db, 'payments', payment.id), paymentPayload);
+    }
+    await batch.commit();
+
+    setInvoices((prev) =>
+      prev.map((inv) => (inv.id === invoiceId ? { ...inv, ...invoicePayload } : inv))
+    );
+    if (activeLinkedPayments.length > 0) {
+      const activeIds = new Set(activeLinkedPayments.map((p) => p.id));
+      setPayments((prev) =>
+        prev.map((p) => (activeIds.has(p.id) ? { ...p, ...paymentPayload } : p))
+      );
     }
   };
 
-  const addQuotation = async (quotationData: NewQuotationData, operationId: string): Promise<string> => {
+  const deleteInvoice = async (
+    id: string
+  ): Promise<{ deletedInvoiceId: string; deletedVoidedPaymentIds: string[] }> => {
     if (!user) throw new Error('Authentication required');
+    if (invoiceDeleteInFlight.current.has(id)) {
+      throw new Error(`Invoice deletion already in progress for invoice "${id}".`);
+    }
+    invoiceDeleteInFlight.current.add(id);
+
+    try {
+      const targetInvoice = invoices.find((inv) => inv.id === id);
+      const invoiceRef = doc(db, 'invoices', id);
+
+      // Collect authoritative payment documents from Firestore and local cache
+      const paymentMap = new Map<string, Payment>();
+      try {
+        const paymentsRef = collection(db, 'payments');
+        const paymentsQuery = query(paymentsRef, where('invoiceId', '==', id));
+        const querySnap = await getDocs(paymentsQuery);
+        for (const docSnap of querySnap.docs) {
+          paymentMap.set(docSnap.id, { id: docSnap.id, ...(docSnap.data() as any) });
+        }
+      } catch (queryErr) {
+        if (import.meta.env.DEV) {
+          console.warn('[deleteInvoice] Firestore payments query fallback to local cache:', queryErr);
+        }
+      }
+
+      for (const p of payments) {
+        if (p.invoiceId === id && !paymentMap.has(p.id)) {
+          paymentMap.set(p.id, p);
+        }
+      }
+
+      const companyId = targetInvoice?.companyId;
+      // Filter linked payments with company separation
+      const linkedPayments = Array.from(paymentMap.values()).filter(
+        (p) => p.invoiceId === id && (!companyId || p.companyId === companyId)
+      );
+
+      // Check for active payments - block deletion strictly if any active payment exists
+      const activePayments = linkedPayments.filter((p) => p.status !== 'voided' && !p.voidedAt);
+      if (activePayments.length > 0) {
+        throw new Error(
+          `Cannot delete invoice "${id}": It has ${activePayments.length} ACTIVE payment record(s) linked to it. Invoices with active payments cannot be deleted. Please resolve or void those payments first.`
+        );
+      }
+
+      // Collect VOID payment records to delete
+      const voidedPayments = linkedPayments.filter((p) => p.status === 'voided' || Boolean(p.voidedAt));
+      const voidedPaymentIds = voidedPayments.map((p) => p.id);
+
+      // Batch delete voided payments in chunks of <= 400 operations, deleting the invoice document in the final batch
+      if (voidedPaymentIds.length === 0) {
+        await deleteDoc(invoiceRef);
+      } else {
+        const chunks = chunkArray(voidedPaymentIds, 400);
+        for (let i = 0; i < chunks.length; i++) {
+          const chunk = chunks[i];
+          const isLastChunk = i === chunks.length - 1;
+          const batch = writeBatch(db);
+          for (const pId of chunk) {
+            batch.delete(doc(db, 'payments', pId));
+          }
+          if (isLastChunk) {
+            batch.delete(invoiceRef);
+          }
+          await batch.commit();
+        }
+      }
+
+      // Clean up local BillingContext state
+      const deletedPaymentIdSet = new Set(voidedPaymentIds);
+      setInvoices((prev) => prev.filter((inv) => inv.id !== id));
+      setPayments((prev) => prev.filter((p) => !deletedPaymentIdSet.has(p.id)));
+
+      if (import.meta.env.DEV) {
+        console.info('[Invoice Deletion with Linked VOID Cleanup]', {
+          invoiceId: id,
+          invoiceNumber: targetInvoice?.invoiceNumber || id,
+          companyId,
+          deletedVoidedPaymentsCount: voidedPaymentIds.length,
+          deletedVoidedPaymentIds: voidedPaymentIds,
+          deletedBy: user.uid,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      return {
+        deletedInvoiceId: id,
+        deletedVoidedPaymentIds: voidedPaymentIds,
+      };
+    } catch (err: any) {
+      console.error('Failed to delete invoice and linked VOID payments:', err?.code || '', err?.message || String(err));
+      throw err;
+    } finally {
+      invoiceDeleteInFlight.current.delete(id);
+    }
+  };
+
+  const addQuotation = async (quotationData: NewQuotationData, operationIdParam?: string): Promise<string> => {
+    if (!user) throw new Error('Authentication required');
+    const operationId = operationIdParam || createDocumentId('qtn');
     const invocationCount = (quotationCreateInvocationCounts.current.get(operationId) || 0) + 1;
     quotationCreateInvocationCounts.current.set(operationId, invocationCount);
     if (import.meta.env.DEV) {
@@ -865,10 +1009,12 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const convertQuotationToInvoice = async (
     quotationId: string,
-    operationId: string,
-    invoiceNumber: string
-  ): Promise<Invoice> => {
+    operationIdParam?: string,
+    invoiceNumberParam?: string
+  ): Promise<Invoice & { invoiceId?: string }> => {
     if (!user) throw new Error('Authentication required');
+    const operationId = operationIdParam || createDocumentId('inv');
+    const invoiceNumber = invoiceNumberParam || await allocateDocumentNumber('invoice', activeCompanyId, getTodayDateString());
     const invocationCount = (quotationConversionInvocationCounts.current.get(quotationId) || 0) + 1;
     quotationConversionInvocationCounts.current.set(quotationId, invocationCount);
     if (import.meta.env.DEV) {
@@ -905,7 +1051,9 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const quotationSnapshot = await transaction.get(quotationRef);
         if (!quotationSnapshot.exists()) throw new Error('Quotation not found');
         const quotation = { id: quotationSnapshot.id, ...quotationSnapshot.data() } as Quotation;
-        if (quotation.userId !== user.uid) throw new Error('Not authorized to convert this quotation');
+        const quotationCompany = quotation.companyId || 'sjem';
+        const isOwnerOrCompanyMember = quotation.userId === user.uid || quotationCompany === activeCompanyId;
+        if (!isOwnerOrCompanyMember) throw new Error('Not authorized to convert this quotation: User/company mismatch.');
 
         const existingConvertedInvoiceId = quotation.convertedToInvoiceId || quotation.convertedInvoiceId;
         if (quotation.status === 'CONVERTED' || existingConvertedInvoiceId) {
@@ -914,9 +1062,6 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (!existingInvoiceSnapshot.exists()) throw new Error('The converted invoice could not be found');
           return { id: existingInvoiceSnapshot.id, ...existingInvoiceSnapshot.data() } as Invoice;
         }
-
-        const invoiceSnapshot = await transaction.get(invoiceRef);
-        if (invoiceSnapshot.exists()) throw new Error('Invoice operation ID already exists');
 
         const dueDays = companyDetails.defaultDueDays ?? 15;
         const dueDateValue = new Date();
@@ -942,6 +1087,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const createdInvoice: Invoice = {
           id: operationId,
           userId: user.uid,
+          createdBy: user.uid,
           companyId: quotation.companyId || activeCompanyId,
           companySnapshot: createdCompanySnapshot,
           bankAccountId: defaultBank?.id,
@@ -950,7 +1096,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
           invoiceNumber,
           invoiceDate: getTodayDateString(),
           dueDate,
-          customerId: quotation.customerId,
+          customerId: quotation.customerId || quotation.customer?.id || '',
           customer: quotation.customer,
           placeOfSupply: quotation.placeOfSupply,
           placeOfSupplyCode: quotation.placeOfSupplyCode,
@@ -1036,16 +1182,18 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-    const addCustomer = async (customerData: Omit<Customer, 'id'>, operationId: string): Promise<string> => {
-      const id = operationId;
+    const addCustomer = async (customerData: Omit<Customer, 'id'>, operationId?: string): Promise<string> => {
+      const id = operationId || createDocumentId('cust');
       if (customerCreateCompleted.current.has(id)) return id;
       const existingOperation = customerCreateInFlight.current.get(id);
       if (existingOperation) return existingOperation;
 
       const writeOperation = (async () => {
         if (!user) throw new Error('Authentication required');
+        const targetCompanyId = customerData.companyId || activeCompanyId || 'mnts';
         const newCustomer: Customer = {
           ...customerData,
+          companyId: targetCompanyId,
           id,
           // Preserve creator metadata but customers are shared across authenticated users.
           userId: user.uid,
@@ -1059,16 +1207,18 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
               collection: 'customers',
               documentPath: `customers/${id}`,
               documentId: id,
+              companyId: targetCompanyId,
             });
           }
-          await setDoc(doc(db, 'customers', id), newCustomer);
+          const sanitizedCustomer = sanitizeFirestoreData(newCustomer);
+          await setDoc(doc(db, 'customers', id), sanitizedCustomer);
           if (import.meta.env.DEV) {
             console.log('[FIRESTORE SUCCESS DEBUG]', { operationId: id, documentPath: `customers/${id}` });
           }
           setCustomers((prev) => (
             prev.some((customer) => customer.id === id)
               ? prev.map((customer) => customer.id === id ? newCustomer : customer)
-              : [...prev, newCustomer]
+              : [newCustomer, ...prev]
           ));
           return id;
         } catch (err: any) {
@@ -1095,7 +1245,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updateCustomer = async (id: string, data: Partial<Customer>): Promise<void> => {
     if (!user) throw new Error('Authentication required');
     try {
-      await updateDoc(doc(db, 'customers', id), { ...data, userId: user.uid });
+      const sanitized = sanitizeFirestoreData({ ...data, userId: user.uid });
+      await updateDoc(doc(db, 'customers', id), sanitized);
       setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...data } : c)));
     } catch (err: any) {
       console.error('Failed to update customer in Firestore:', err?.code || '', err?.message || String(err));
@@ -1127,6 +1278,7 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!user) throw new Error('Authentication required');
       const newService: ServiceItem = {
         ...serviceData,
+        description: serviceData.description ? String(serviceData.description).trim() : '',
         id,
         // Preserve creator metadata but services are shared across authenticated users.
         userId: user.uid,
@@ -1134,7 +1286,8 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
 
       try {
-        await setDoc(doc(db, 'services', id), newService);
+        const sanitizedService = sanitizeFirestoreData(newService);
+        await setDoc(doc(db, 'services', id), sanitizedService);
         setServices((prev) => {
           const filtered = prev.filter((s) => s.id !== id);
           return [...filtered, newService];
@@ -1159,8 +1312,18 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updateService = async (id: string, data: Partial<ServiceItem>): Promise<void> => {
     if (!user) throw new Error('Authentication required');
     try {
-      await setDoc(doc(db, 'services', id), { ...data, userId: user.uid }, { merge: true });
-      setServices((prev) => prev.map((s) => (s.id === id ? { ...s, ...data } : s)));
+      const sanitized = sanitizeFirestoreData({
+        ...data,
+        description: data.description !== undefined ? (data.description ? String(data.description).trim() : '') : undefined,
+        userId: user.uid,
+        updatedAt: new Date().toISOString(),
+      });
+      const cleanedData: Record<string, any> = {};
+      for (const [k, v] of Object.entries(sanitized)) {
+        if (v !== undefined) cleanedData[k] = v;
+      }
+      await setDoc(doc(db, 'services', id), cleanedData, { merge: true });
+      setServices((prev) => prev.map((s) => (s.id === id ? { ...s, ...cleanedData } : s)));
     } catch (err: any) {
       console.error('Failed to update service in Firestore:', err?.code || '', err?.message || String(err));
       throw err;
@@ -1551,12 +1714,102 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
     );
   };
 
+  const deleteVoidPayment = async (
+    paymentId: string
+  ): Promise<{ deletedPaymentId: string; invoiceId: string; receiptNumber: string }> => {
+    if (!user) throw new Error('Authentication required');
+    if (paymentDeleteInFlight.current.has(paymentId)) {
+      throw new Error(`Payment deletion already in progress for payment "${paymentId}".`);
+    }
+    paymentDeleteInFlight.current.add(paymentId);
+
+    try {
+      let targetPayment = payments.find((p) => p.id === paymentId);
+      if (!targetPayment) {
+        try {
+          const snap = await getDoc(doc(db, 'payments', paymentId));
+          if (snap.exists()) {
+            targetPayment = { id: snap.id, ...(snap.data() as any) };
+          }
+        } catch (fetchErr) {
+          if (import.meta.env.DEV) {
+            console.warn('[deleteVoidPayment] Firestore fetch fallback:', fetchErr);
+          }
+        }
+      }
+
+      if (!targetPayment) {
+        throw new Error(`Payment document "${paymentId}" not found.`);
+      }
+
+      // 1. Strict status check: NEVER allow active payments or non-voided payments
+      const isVoid =
+        targetPayment.status === 'voided' ||
+        (targetPayment.status as string) === 'void' ||
+        Boolean(targetPayment.voidedAt);
+
+      if (!isVoid || targetPayment.status === 'active') {
+        throw new Error(
+          `Cannot delete payment "${targetPayment.receiptNumber || paymentId}": Only permanently VOID payments can be deleted. Active payments cannot be deleted.`
+        );
+      }
+
+      // 2. Strict company isolation check
+      if (targetPayment.companyId && targetPayment.companyId !== activeCompanyId) {
+        throw new Error(
+          `Cannot delete payment belonging to company "${targetPayment.companyId}". Current active company is "${activeCompanyId}".`
+        );
+      }
+
+      // 3. Delete only this exact payment document in Firestore
+      const paymentRef = doc(db, 'payments', paymentId);
+      await deleteDoc(paymentRef);
+
+      // 4. Update BillingContext state
+      setPayments((prev) => prev.filter((p) => p.id !== paymentId));
+
+      if (import.meta.env.DEV) {
+        console.info('[Payment Deletion]', {
+          deletedPaymentId: paymentId,
+          receiptNumber: targetPayment.receiptNumber,
+          invoiceId: targetPayment.invoiceId,
+          companyId: targetPayment.companyId || activeCompanyId,
+          deletedBy: user.uid,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      return {
+        deletedPaymentId: paymentId,
+        invoiceId: targetPayment.invoiceId,
+        receiptNumber: targetPayment.receiptNumber || paymentId,
+      };
+    } catch (err: any) {
+      console.error('Failed to delete VOID payment:', err?.code || '', err?.message || String(err));
+      const isPermissionDenied =
+        err?.code === 'permission-denied' ||
+        String(err?.message || '').toLowerCase().includes('permission-denied') ||
+        String(err?.message || '').toLowerCase().includes('missing or insufficient permissions');
+
+      if (isPermissionDenied) {
+        throw new Error(
+          'Missing or insufficient permissions: Firestore security rules rejected deleting this payment. Only authorized company owners and administrators can permanently delete voided payment records.'
+        );
+      }
+      throw err;
+    } finally {
+      paymentDeleteInFlight.current.delete(paymentId);
+    }
+  };
+
   const getPaymentsForInvoice = (invoiceId: string, includeVoided = true): Payment[] => {
     return payments.filter((p) => p.invoiceId === invoiceId && (includeVoided || p.status !== 'voided'));
   };
 
-  const getInvoicePaymentSummary = (invoiceId: string): InvoicePaymentSummary => {
-    const inv = invoices.find((i) => i.id === invoiceId);
+  const getInvoicePaymentSummary = (invoiceOrId: string | Invoice): InvoicePaymentSummary => {
+    const inv = typeof invoiceOrId === 'string'
+      ? invoices.find((i) => i.id === invoiceOrId)
+      : invoiceOrId;
     if (!inv) {
       return {
         totalPaid: 0,
@@ -1601,12 +1854,15 @@ export const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addInvoice,
         updateInvoice,
         deleteInvoice,
+        getInvoiceDeletionPreview,
+        voidInvoice,
         addQuotation,
         updateQuotation,
         deleteQuotation,
         convertQuotationToInvoice,
         recordPayment,
         voidPayment,
+        deleteVoidPayment,
         getPaymentsForInvoice,
         getInvoicePaymentSummary,
         addCustomer,

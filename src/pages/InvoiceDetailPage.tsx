@@ -2,616 +2,473 @@ import React, { useState } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { InvoicePreview } from '../components/InvoicePreview';
-import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { StatusBadge } from '../components/ui/StatusBadge';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { PaymentEntryModal } from '../components/PaymentEntryModal';
 import { PaymentReceiptModal } from '../components/PaymentReceiptModal';
 import { WhatsAppShareModal } from '../components/WhatsAppShareModal';
 import { Payment } from '../types';
-import { formatCurrency } from '../utils/currency';
 import { formatDate } from '../utils/date';
-import { formatReceiptNumber } from '../utils/paymentTracking';
-import { appRoutes } from '../utils/routes';
-import { 
-  ArrowLeft, 
-  Trash2, 
-  Printer, 
-  Pencil, 
-  PlusCircle, 
-  Share2, 
-  Bell, 
-  Receipt, 
+import { formatCurrency } from '../utils/currency';
+import {
+  ArrowLeft,
+  Printer,
+  Edit3,
+  Trash2,
+  PlusCircle,
+  MessageSquare,
+  BellRing,
+  Receipt,
   Ban,
-  Calendar,
-  IndianRupee,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 
 interface InvoiceDetailPageProps {
-  invoiceId: string;
-  onNavigate: (path: string) => void;
+  invoiceId?: string;
+  onNavigate: (page: string, id?: string) => void;
 }
 
-export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId, onNavigate }) => {
-  const { 
-    getInvoiceById, 
-    getCustomerById, 
-    companyDetails, 
-    updateInvoice, 
+export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({
+  invoiceId,
+  onNavigate,
+}) => {
+  const {
+    getInvoiceById,
+    companyDetails,
     deleteInvoice,
-    getInvoicePaymentSummary,
-    getPaymentsForInvoice,
+    getInvoiceDeletionPreview,
+    voidInvoice,
+    recordPayment,
     voidPayment,
+    getInvoicePaymentSummary,
   } = useBilling();
   const { showToast } = useToast();
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showPaidEditConfirm, setShowPaidEditConfirm] = useState(false);
-
-  // Payment & Sharing Modals
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
-  const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
-  const [whatsAppMode, setWhatsAppMode] = useState<'share_invoice' | 'payment_reminder'>('share_invoice');
-
-  // Voiding state
-  const [voidTargetPayment, setVoidTargetPayment] = useState<Payment | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showVoidInvoiceModal, setShowVoidInvoiceModal] = useState(false);
+  const [invoiceVoidReason, setInvoiceVoidReason] = useState('');
+  const [isVoidingInvoice, setIsVoidingInvoice] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [selectedReceiptPayment, setSelectedReceiptPayment] = useState<Payment | null>(null);
+  const [whatsAppModalMode, setWhatsAppModalMode] = useState<'share_invoice' | 'payment_reminder' | null>(null);
+  const [paymentToVoid, setPaymentToVoid] = useState<Payment | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [isVoiding, setIsVoiding] = useState(false);
 
-  const invoice = getInvoiceById(invoiceId);
+  const invoice = invoiceId ? getInvoiceById(invoiceId) : undefined;
+  const deletePreview = invoice ? getInvoiceDeletionPreview(invoice.id) : null;
 
   if (!invoice) {
     return (
-      <div className="text-center py-16 space-y-4">
-        <p className="text-sm font-semibold text-neutral-600">Invoice not found.</p>
+      <div className="p-12 text-center bg-white rounded-2xl border border-slate-200">
+        <p className="text-slate-600 font-semibold">Invoice not found.</p>
         <button
-          onClick={() => onNavigate(appRoutes.invoices)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl cursor-pointer"
+          onClick={() => onNavigate('invoices')}
+          className="mt-4 px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-xl cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
           Back to Invoices
         </button>
       </div>
     );
   }
 
-  const paymentSummary = getInvoicePaymentSummary(invoice.id);
-  const invoicePayments = getPaymentsForInvoice(invoice.id);
+  const summary = getInvoicePaymentSummary(invoice);
 
-  const handleDelete = async () => {
-    await deleteInvoice(invoice.id);
-    showToast('Invoice deleted', 'success');
-    onNavigate(appRoutes.invoices);
-  };
-
-  const handleEdit = () => {
-    if (paymentSummary.paymentStatus === 'paid') {
-      setShowPaidEditConfirm(true);
-      return;
-    }
-    onNavigate(appRoutes.editInvoice(invoice.id));
-  };
-
-  const handleOpenVoidModal = (payment: Payment) => {
-    setVoidTargetPayment(payment);
-    setVoidReason('');
+  const handlePrint = () => {
+    window.print();
   };
 
   const handleConfirmVoid = async () => {
-    if (!voidTargetPayment) return;
+    if (!paymentToVoid) return;
     if (!voidReason.trim()) {
-      showToast('Please provide a reason for voiding this payment record', 'error');
+      showToast('Please enter a reason for voiding this payment', 'error');
       return;
     }
-
     setIsVoiding(true);
     try {
-      await voidPayment(voidTargetPayment.id, voidReason.trim());
-      showToast('Payment voided and audit trail recorded', 'success');
-      setVoidTargetPayment(null);
+      await voidPayment(paymentToVoid.id, voidReason.trim());
+      showToast(`Receipt ${paymentToVoid.receiptNumber} voided`, 'info');
+      setPaymentToVoid(null);
       setVoidReason('');
     } catch (err: any) {
-      console.error('Error voiding payment:', err);
       showToast(err?.message || 'Failed to void payment', 'error');
     } finally {
       setIsVoiding(false);
     }
   };
 
-  // Resolve customer: prefer embedded invoice.customer, fall back to BillingContext's customer lookup
-  const resolvedCustomer = invoice.customer || (invoice.customerId ? getCustomerById(invoice.customerId) : undefined);
-
-  if (!resolvedCustomer) {
-    return (
-      <div className="text-center py-16 space-y-4">
-        <p className="text-sm font-semibold text-neutral-600">Customer data for this invoice is not available.</p>
-        <p className="text-xs text-neutral-500">This invoice references a customer that could not be found in your Customers list.</p>
-        <div className="flex items-center justify-center gap-3">
-          <button
-            onClick={() => onNavigate(appRoutes.customers)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl cursor-pointer"
-          >
-            Open Customers
-          </button>
-          <button
-            onClick={() => onNavigate(appRoutes.invoices)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-neutral-100 text-neutral-800 text-xs font-bold rounded-xl cursor-pointer"
-          >
-            Back to Invoices
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const resolvedInvoice = invoice.customer ? invoice : { ...invoice, customer: resolvedCustomer };
-
-  const handlePrint = () => {
+  const handleConfirmVoidInvoice = async () => {
+    if (!invoice || !invoiceVoidReason.trim()) return;
+    setIsVoidingInvoice(true);
     try {
-      console.log('[PRINT DEBUG] start', { invoiceId: resolvedInvoice.id, invoiceNumber: resolvedInvoice.invoiceNumber });
-
-      const findPrintable = () => document.getElementById(`invoice-a4-${resolvedInvoice.id}`) || document.querySelector('[id^="invoice-a4-"]');
-
-      let invoiceEl = findPrintable();
-      if (!invoiceEl) {
-        console.log('[PRINT DEBUG] invoice element not found, observing DOM for it');
-        const observer = new MutationObserver((_, obs) => {
-          invoiceEl = findPrintable();
-          if (invoiceEl) {
-            obs.disconnect();
-            proceedPrint(invoiceEl as HTMLElement);
-          }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-
-        setTimeout(() => {
-          if (!findPrintable()) {
-            observer.disconnect();
-            alert('Printable invoice not available. Please wait for the invoice to finish loading or refresh the page.');
-          }
-        }, 5000);
-      } else {
-        proceedPrint(invoiceEl as HTMLElement);
-      }
-
-      function proceedPrint(el: HTMLElement) {
-        try {
-          const printWindow = window.open('', '_blank');
-          if (!printWindow) {
-            console.warn('[PRINT DEBUG] popup blocked — falling back to in-place print');
-            window.print();
-            return;
-          }
-
-          const doc = printWindow.document;
-          const styleNodes = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')) as Element[];
-          const stylesHtml = styleNodes.map((n) => n.outerHTML).join('\n');
-
-          const outer = el.outerHTML;
-          const sanitizedOuter = outer.replace(/<!--.*?-->/gs, '');
-
-          const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${resolvedInvoice.invoiceNumber}</title>${stylesHtml}</head><body>${sanitizedOuter}</body></html>`;
-
-          doc.open();
-          doc.write(html);
-          doc.close();
-
-          console.log('[PRINT DEBUG] new document body length', doc.body?.innerHTML?.length || 0);
-
-          setTimeout(() => {
-            try {
-              printWindow.focus();
-              printWindow.print();
-              console.log('[PRINT DEBUG] print triggered');
-            } catch (err) {
-              console.error('[PRINT DEBUG] print failed', err);
-              alert('Failed to open print dialog — please try again or use browser Print (Ctrl/Cmd+P).');
-            }
-          }, 250);
-        } catch (err: any) {
-          console.error('[PRINT DEBUG] error', err);
-          alert('Unable to open printable invoice: ' + (err?.message || String(err)));
-        }
-      }
+      await voidInvoice(invoice.id, invoiceVoidReason.trim());
+      showToast(`Invoice ${invoice.invoiceNumber} and all linked payments marked as VOID`, 'info');
+      setShowVoidInvoiceModal(false);
+      setInvoiceVoidReason('');
     } catch (err: any) {
-      console.error('[PRINT DEBUG] error', err);
-      alert('Unable to open printable invoice: ' + (err?.message || String(err)));
+      showToast(err?.message || 'Failed to void invoice', 'error');
+    } finally {
+      setIsVoidingInvoice(false);
     }
   };
 
-  const handleOpenShareInvoice = () => {
-    setWhatsAppMode('share_invoice');
-    setShowWhatsAppModal(true);
-  };
-
-  const handleOpenReminder = () => {
-    if (paymentSummary.paymentStatus === 'paid' || paymentSummary.outstandingBalance <= 0) {
-      showToast('This invoice is fully paid. No reminder is needed.', 'info');
-      return;
+  const handleConfirmDelete = async () => {
+    if (!invoice) return;
+    setIsDeleting(true);
+    try {
+      const result = await deleteInvoice(invoice.id);
+      if (result.deletedVoidedPaymentIds.length > 0) {
+        showToast(
+          `Invoice ${invoice.invoiceNumber} and ${result.deletedVoidedPaymentIds.length} linked VOID payment record(s) deleted permanently`,
+          'success'
+        );
+      } else {
+        showToast(`Invoice ${invoice.invoiceNumber} deleted`, 'info');
+      }
+      setShowDeleteConfirm(false);
+      onNavigate('invoices');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete invoice', 'error');
+    } finally {
+      setIsDeleting(false);
     }
-    setWhatsAppMode('payment_reminder');
-    setShowWhatsAppModal(true);
   };
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Action Header */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-6 pb-10">
+      {/* Action Header (Hidden in Print) */}
+      <div className="no-print bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => onNavigate(appRoutes.invoices)}
-            className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer"
+            onClick={() => onNavigate('invoices')}
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-neutral-900 tracking-tight">
-                {resolvedInvoice.status === 'draft' ? 'Review / Draft Record' : 'Tax Invoice'} {resolvedInvoice.invoiceNumber || <span className="text-amber-700 italic font-sans font-normal text-sm">(Unnumbered)</span>}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-lg font-bold text-slate-900 font-mono">
+                {invoice.invoiceNumber}
               </h1>
-              <StatusBadge status={paymentSummary.displayStatus} />
+              <StatusBadge status={summary.displayStatus} />
             </div>
-            <p className="text-xs text-neutral-500">
-              Billed to {resolvedInvoice.customer?.companyName || resolvedInvoice.customer?.name}
+            <p className="text-xs text-slate-500">
+              Issued on {formatDate(invoice.invoiceDate)} to{' '}
+              <span className="font-semibold text-slate-700">
+                {invoice.customer?.companyName || invoice.customer?.name}
+              </span>
+              {invoice.dueDate && ` • Due: ${formatDate(invoice.dueDate)}`}
             </p>
           </div>
         </div>
 
-        {/* Action Buttons Toolbar */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Record Payment Button - strictly forbidden for draft/review invoices */}
-          {paymentSummary.paymentStatus !== 'paid' && resolvedInvoice.status !== 'draft' && (
+          {invoice.status !== 'draft' && summary.outstandingBalance > 0 && (
             <button
-              onClick={() => setShowPaymentModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+              type="button"
+              onClick={() => setIsPaymentModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-2xs transition-colors cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
               <span>Record Payment</span>
             </button>
           )}
 
-          {/* Share on WhatsApp */}
           <button
-            onClick={handleOpenShareInvoice}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-            title="Share Invoice via WhatsApp"
+            type="button"
+            onClick={() => setWhatsAppModalMode('share_invoice')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer"
           >
-            <Share2 className="w-4 h-4 text-emerald-700" />
-            <span>Share WhatsApp</span>
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>WhatsApp</span>
           </button>
 
-          {/* Payment Reminder (Manual WhatsApp) - Strictly hidden/disabled when paid or draft */}
-          {paymentSummary.paymentStatus !== 'paid' && resolvedInvoice.status !== 'draft' && paymentSummary.outstandingBalance > 0 && (
+          {invoice.status !== 'draft' && summary.outstandingBalance > 0 && (
             <button
-              onClick={handleOpenReminder}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-              title="Manual WhatsApp Payment Reminder"
+              type="button"
+              onClick={() => setWhatsAppModalMode('payment_reminder')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-colors cursor-pointer"
             >
-              <Bell className="w-4 h-4 text-amber-700" />
-              <span>Payment Reminder</span>
+              <BellRing className="w-3.5 h-3.5" />
+              <span>Reminder</span>
             </button>
           )}
 
-          {/* Print / Download PDF */}
           <button
-            onClick={handlePrint}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+            type="button"
+            onClick={() => onNavigate('new-invoice', invoice.id)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
           >
-            <Printer className="w-4 h-4" />
-            <span>Print / PDF</span>
-          </button>
-
-          {/* Edit Invoice */}
-          <button
-            onClick={handleEdit}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold rounded-xl border border-neutral-200 transition-colors cursor-pointer"
-          >
-            <Pencil className="w-4 h-4" />
+            <Edit3 className="w-3.5 h-3.5" />
             <span>Edit</span>
           </button>
 
-          {/* Delete Invoice */}
+          {invoice.status !== 'void' && invoice.status !== 'draft' && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowVoidInvoiceModal(true);
+                setInvoiceVoidReason('');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer"
+            >
+              <Ban className="w-3.5 h-3.5" />
+              <span>Void Invoice</span>
+            </button>
+          )}
+
           <button
+            type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
-            title="Delete Invoice"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors cursor-pointer"
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print / Save PDF</span>
           </button>
         </div>
       </div>
 
-      {/* Draft / Historical Review Record Banner */}
-      {resolvedInvoice.status === 'draft' && (
-        <div className="no-print bg-amber-50 border border-amber-200/80 rounded-2xl p-4 text-xs text-amber-900 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-bold text-amber-950">Draft / Historical Review Record</p>
-            <p className="text-amber-800">
-              This invoice is marked as a draft/review record and is strictly segregated from official GSTR-1 outward turnover. Payments cannot be recorded against this invoice until discrepancies are reviewed and resolved.
-              {(resolvedInvoice as any).reviewReason && (
-                <span className="block mt-1 font-semibold text-amber-900">
-                  Flagged reason: {(resolvedInvoice as any).reviewReason}
+      {/* Payment Summary & Ledger Section (Hidden in Print) */}
+      <div className="no-print space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Total Invoice Amount
+            </span>
+            <span className="text-lg font-extrabold font-mono text-slate-900 mt-1 block">
+              {formatCurrency(invoice.grandTotal)}
+            </span>
+          </div>
+          <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 block">
+              Total Paid
+            </span>
+            <span className="text-lg font-extrabold font-mono text-emerald-700 mt-1 block">
+              {formatCurrency(summary.totalPaid)}
+            </span>
+          </div>
+          <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-600 block">
+              Outstanding Balance
+            </span>
+            <span className="text-lg font-extrabold font-mono text-rose-700 mt-1 block">
+              {formatCurrency(summary.outstandingBalance)}
+            </span>
+          </div>
+          <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+              Payment Status
+            </span>
+            <div className="mt-1.5 flex items-center gap-2">
+              <StatusBadge status={summary.displayStatus} />
+              {summary.isOverdue && (
+                <span className="text-[11px] font-semibold text-rose-600 flex items-center gap-0.5">
+                  <AlertCircle className="w-3.5 h-3.5" /> Past Due
                 </span>
               )}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Financial & Payment Balance Summary Banner */}
-      <div className="no-print grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-2xl border border-neutral-200/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-neutral-500 uppercase block tracking-wider">
-            Total Invoiced
-          </span>
-          <p className="text-lg font-black font-mono text-neutral-900 mt-0.5">
-            {formatCurrency(resolvedInvoice.grandTotal)}
-          </p>
-          <p className="text-[11px] text-neutral-500 mt-0.5">Taxable: {formatCurrency(resolvedInvoice.taxableAmount)}</p>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-neutral-200/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-neutral-500 uppercase block tracking-wider">
-            Total Paid
-          </span>
-          <p className="text-lg font-black font-mono text-emerald-700 mt-0.5">
-            {formatCurrency(paymentSummary.totalPaid)}
-          </p>
-          <p className="text-[11px] text-neutral-500 mt-0.5">
-            {paymentSummary.payments.length} verified payment{paymentSummary.payments.length === 1 ? '' : 's'}
-          </p>
-        </div>
-
-        <div className={`bg-white p-4 rounded-2xl border shadow-xs ${
-          paymentSummary.outstandingBalance > 0 ? 'border-amber-300 bg-amber-50/30' : 'border-neutral-200/80'
-        }`}>
-          <span className="text-[11px] font-semibold text-neutral-500 uppercase block tracking-wider">
-            Outstanding Balance
-          </span>
-          <p className={`text-lg font-black font-mono mt-0.5 ${
-            paymentSummary.outstandingBalance > 0 ? 'text-amber-800' : 'text-emerald-700'
-          }`}>
-            {formatCurrency(paymentSummary.outstandingBalance)}
-          </p>
-          <p className="text-[11px] text-neutral-500 mt-0.5">
-            {paymentSummary.paymentStatus === 'paid' ? 'Fully Settled' : 'Payment Pending'}
-          </p>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-neutral-200/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-neutral-500 uppercase block tracking-wider">
-            Due Date & Terms
-          </span>
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <Calendar className="w-4 h-4 text-neutral-400" />
-            <p className="text-sm font-bold text-neutral-800">
-              {resolvedInvoice.dueDate ? formatDate(resolvedInvoice.dueDate) : 'On Presentation'}
-            </p>
-          </div>
-          {paymentSummary.isOverdue && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 mt-1">
-              <AlertCircle className="w-3.5 h-3.5" />
-              Overdue Payment
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Payment History & Receipts Section */}
-      <div className="no-print bg-white rounded-2xl border border-neutral-200/80 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-neutral-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-amber-600" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800">
-              Payment History & Receipts
-            </h3>
-            <span className="text-[11px] font-semibold text-neutral-400 font-mono">
-              ({invoicePayments.length})
-            </span>
-          </div>
-          {paymentSummary.paymentStatus !== 'paid' && (
-            <button
-              onClick={() => setShowPaymentModal(true)}
-              className="text-xs font-bold text-amber-600 hover:text-amber-700 cursor-pointer"
-            >
-              + Record New Payment
-            </button>
-          )}
-        </div>
-
-        {invoicePayments.length === 0 ? (
-          <div className="p-8 text-center text-neutral-400 text-xs">
-            No payments have been recorded for this invoice yet.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-neutral-50 text-neutral-500 uppercase font-semibold text-[11px] border-b border-neutral-200">
-                <tr>
-                  <th className="p-3">Receipt No.</th>
-                  <th className="p-3">Payment Date</th>
-                  <th className="p-3">Method</th>
-                  <th className="p-3">Txn / Ref No.</th>
-                  <th className="p-3 text-right">Amount</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {invoicePayments.map((p) => {
-                  const isVoided = p.status === 'voided';
-                  const receiptNo = formatReceiptNumber(p);
-
-                  return (
-                    <tr key={p.id} className={`hover:bg-neutral-50/70 transition-colors ${isVoided ? 'opacity-60 bg-neutral-50/40' : ''}`}>
-                      <td className="p-3 font-mono font-bold text-neutral-800">
-                        {receiptNo}
-                      </td>
-                      <td className="p-3 text-neutral-600 font-medium">
-                        {formatDate(p.paymentDate)}
-                      </td>
-                      <td className="p-3 text-neutral-700">
-                        {p.paymentMethod}
-                      </td>
-                      <td className="p-3 font-mono text-neutral-600">
-                        {p.referenceNumber || '—'}
-                      </td>
-                      <td className={`p-3 text-right font-mono font-bold ${isVoided ? 'line-through text-neutral-400' : 'text-emerald-700'}`}>
-                        {formatCurrency(p.amount)}
-                      </td>
-                      <td className="p-3">
-                        {isVoided ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800" title={`Reason: ${p.voidReason || 'Cancelled'}`}>
-                            Voided
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                            Active
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => setReceiptPayment(p)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
-                            title="View / Print Receipt"
-                          >
-                            <Receipt className="w-3.5 h-3.5" />
-                            <span>Receipt</span>
-                          </button>
-                          {!isVoided && (
-                            <button
-                              onClick={() => handleOpenVoidModal(p)}
-                              className="p-1 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                              title="Void Payment (Preserves Audit Trail)"
-                            >
-                              <Ban className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Official A4 Invoice Preview with immutable companySnapshot preference */}
-      <InvoicePreview invoice={resolvedInvoice} company={resolvedInvoice.companySnapshot || companyDetails} />
-
-      {/* Payment Entry Modal */}
-      <PaymentEntryModal
-        isOpen={showPaymentModal}
-        invoice={resolvedInvoice}
-        existingPayments={invoicePayments}
-        onClose={() => setShowPaymentModal(false)}
-      />
-
-      {/* Payment Receipt Modal */}
-      {(() => {
-        const receiptRemainingBalance = receiptPayment
-          ? Math.max(
-              0,
-              Math.round(
-                ((resolvedInvoice.grandTotal || 0) -
-                  invoicePayments
-                    .filter(
-                      (p) =>
-                        p.status !== 'voided' &&
-                        new Date(p.createdAt || p.paymentDate).getTime() <=
-                          new Date(receiptPayment.createdAt || receiptPayment.paymentDate).getTime()
-                    )
-                    .reduce((s, p) => s + (p.amount || 0), 0)) *
-                  100
-              ) / 100
-            )
-          : paymentSummary.outstandingBalance;
-
-        return (
-          <PaymentReceiptModal
-            isOpen={!!receiptPayment}
-            payment={receiptPayment}
-            invoice={resolvedInvoice}
-            company={resolvedInvoice.companySnapshot || companyDetails}
-            remainingBalance={receiptRemainingBalance}
-            onClose={() => setReceiptPayment(null)}
-          />
-        );
-      })()}
-
-      {/* WhatsApp Share / Payment Reminder Modal */}
-      <WhatsAppShareModal
-        isOpen={showWhatsAppModal}
-        mode={whatsAppMode}
-        invoice={resolvedInvoice}
-        summary={paymentSummary}
-        companyName={resolvedInvoice.companySnapshot?.name || companyDetails.name}
-        onClose={() => setShowWhatsAppModal(false)}
-        onTriggerPdfDownload={handlePrint}
-      />
-
-      {/* Delete Confirmation */}
-      <ConfirmDialog
-        isOpen={showDeleteConfirm}
-        title="Delete Tax Invoice"
-        message={`Are you sure you want to permanently delete invoice ${resolvedInvoice.invoiceNumber}?`}
-        confirmLabel="Delete"
-        isDestructive={true}
-        onConfirm={handleDelete}
-        onCancel={() => setShowDeleteConfirm(false)}
-      />
-
-      {/* Edit Confirmation for Paid Invoices */}
-      <ConfirmDialog
-        isOpen={showPaidEditConfirm}
-        title="Edit Paid Invoice"
-        message="This invoice has recorded payments or is marked as PAID. Are you sure you want to edit it?"
-        confirmLabel="Continue Editing"
-        cancelLabel="Cancel"
-        onConfirm={() => {
-          setShowPaidEditConfirm(false);
-          onNavigate(appRoutes.editInvoice(invoice.id));
-        }}
-        onCancel={() => setShowPaidEditConfirm(false)}
-      />
-
-      {/* Void Payment Modal with Reason */}
-      {voidTargetPayment && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-neutral-200 p-5 space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-neutral-900">Void Payment Record</h3>
-              <p className="text-xs text-neutral-500 mt-1">
-                Voiding will cancel payment of <span className="font-mono font-bold text-rose-700">{formatCurrency(voidTargetPayment.amount)}</span> while preserving full audit history.
-              </p>
             </div>
+          </div>
+        </div>
 
-            <div>
-              <label className="text-xs font-semibold text-neutral-700 block mb-1">
-                Reason for Cancellation / Void <span className="text-rose-500">*</span>
-              </label>
-              <textarea
-                rows={3}
-                required
-                placeholder="e.g. Cheque bounced / Entered wrong amount / Duplicate entry"
-                value={voidReason}
-                onChange={(e) => setVoidReason(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-rose-500 outline-none resize-none"
-              />
+        {/* Payment History Table */}
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div className="flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-blue-600" />
+              <h2 className="text-sm font-bold text-slate-900">Payment History & Receipts</h2>
+              <span className="px-2 py-0.5 text-[11px] font-bold bg-slate-200/70 text-slate-700 rounded-full">
+                {summary.payments.filter((p) => p.status === 'active').length} Active
+              </span>
             </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+            {invoice.status !== 'draft' && summary.outstandingBalance > 0 && (
               <button
                 type="button"
-                disabled={isVoiding}
-                onClick={() => setVoidTargetPayment(null)}
-                className="px-4 py-2 text-xs font-semibold text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer"
+                onClick={() => setIsPaymentModalOpen(true)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+              >
+                + Record Payment
+              </button>
+            )}
+          </div>
+
+          {summary.payments.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">
+              No payments recorded for this invoice yet.
+              {invoice.status !== 'draft' && summary.outstandingBalance > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsPaymentModalOpen(true)}
+                  className="ml-1.5 font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Record first payment
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
+                    <th className="py-2.5 px-4">Receipt #</th>
+                    <th className="py-2.5 px-4">Date</th>
+                    <th className="py-2.5 px-4">Method</th>
+                    <th className="py-2.5 px-4">Reference</th>
+                    <th className="py-2.5 px-4 text-right">Amount</th>
+                    <th className="py-2.5 px-4 text-center">Status</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {summary.payments.map((payment) => {
+                    const isVoided = payment.status === 'voided';
+                    return (
+                      <tr
+                        key={payment.id}
+                        className={isVoided ? 'bg-slate-50/70 text-slate-400' : 'hover:bg-blue-50/20'}
+                      >
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                          <span className={isVoided ? 'line-through text-slate-400' : ''}>
+                            {payment.receiptNumber}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">{formatDate(payment.paymentDate)}</td>
+                        <td className="py-3 px-4 font-semibold">{payment.paymentMethod}</td>
+                        <td className="py-3 px-4 font-mono text-[11px]">
+                          {payment.referenceNumber || '—'}
+                        </td>
+                        <td
+                          className={`py-3 px-4 text-right font-mono font-bold ${
+                            isVoided ? 'line-through text-slate-400' : 'text-emerald-700'
+                          }`}
+                        >
+                          {formatCurrency(payment.amount)}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <StatusBadge status={payment.status} />
+                          {isVoided && payment.voidReason && (
+                            <p
+                              className="text-[10px] text-rose-600 mt-0.5 max-w-[140px] truncate mx-auto"
+                              title={payment.voidReason}
+                            >
+                              Reason: {payment.voidReason}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedReceiptPayment(payment)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Receipt</span>
+                            </button>
+                            {!isVoided && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaymentToVoid(payment);
+                                  setVoidReason('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                title="Void Payment"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Void</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Printable A4 Invoice Document */}
+      <InvoicePreview invoice={invoice} company={companyDetails} />
+
+      {/* Modals */}
+      <PaymentEntryModal
+        isOpen={isPaymentModalOpen}
+        invoice={invoice}
+        summary={summary}
+        onClose={() => setIsPaymentModalOpen(false)}
+        onSubmit={async (payload) => {
+          await recordPayment(payload);
+          showToast('Payment recorded and receipt generated!', 'success');
+        }}
+      />
+
+      {selectedReceiptPayment && (
+        <PaymentReceiptModal
+          isOpen={!!selectedReceiptPayment}
+          payment={selectedReceiptPayment}
+          invoice={invoice}
+          summary={summary}
+          companyDetails={companyDetails}
+          onClose={() => setSelectedReceiptPayment(null)}
+        />
+      )}
+
+      {whatsAppModalMode && (
+        <WhatsAppShareModal
+          isOpen={!!whatsAppModalMode}
+          mode={whatsAppModalMode}
+          invoice={invoice}
+          summary={summary}
+          companyName={companyDetails.name}
+          onClose={() => setWhatsAppModalMode(null)}
+          onTriggerPdfDownload={handlePrint}
+        />
+      )}
+
+      {/* Void Payment Modal */}
+      {paymentToVoid && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <h3 className="text-base font-bold text-slate-900 mb-1">
+              Void Payment Receipt {paymentToVoid.receiptNumber}
+            </h3>
+            <p className="text-xs text-slate-600 mb-4">
+              Voiding this payment of {formatCurrency(paymentToVoid.amount)} will restore the balance on{' '}
+              {invoice.invoiceNumber} while keeping an audit record.
+            </p>
+            <div className="mb-4">
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Reason for Voiding *
+              </label>
+              <input
+                type="text"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder="e.g., Duplicate entry / Cheque dishonoured"
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:border-rose-500 outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentToVoid(null);
+                  setVoidReason('');
+                }}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
               >
                 Cancel
               </button>
@@ -619,7 +476,7 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
                 type="button"
                 disabled={isVoiding || !voidReason.trim()}
                 onClick={handleConfirmVoid}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:bg-neutral-300 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-xl cursor-pointer"
               >
                 {isVoiding ? 'Voiding...' : 'Confirm Void'}
               </button>
@@ -627,6 +484,65 @@ export const InvoiceDetailPage: React.FC<InvoiceDetailPageProps> = ({ invoiceId,
           </div>
         </div>
       )}
+
+      {/* Void Invoice Modal */}
+      {showVoidInvoiceModal && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <h3 className="text-base font-bold text-slate-900 mb-1">
+              Void Invoice {invoice.invoiceNumber}
+            </h3>
+            <p className="text-xs text-slate-600 mb-4">
+              Marking this invoice as VOID will also mark all linked active payment receipts as VOID. The records will be preserved for audit history and will not be deleted until the invoice itself is deleted.
+            </p>
+            <div className="mb-4">
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Reason for Voiding *
+              </label>
+              <input
+                type="text"
+                value={invoiceVoidReason}
+                onChange={(e) => setInvoiceVoidReason(e.target.value)}
+                placeholder="e.g., Billing error / Work order cancelled"
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:border-rose-500 outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowVoidInvoiceModal(false);
+                  setInvoiceVoidReason('');
+                }}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isVoidingInvoice || !invoiceVoidReason.trim()}
+                onClick={handleConfirmVoidInvoice}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 rounded-xl cursor-pointer"
+              >
+                {isVoidingInvoice ? 'Voiding...' : 'Confirm Void Invoice'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={showDeleteConfirm}
+        title={deletePreview?.confirmationTitle || 'Delete Tax Invoice'}
+        message={deletePreview?.confirmationMessage || `Are you sure you want to delete invoice ${invoice.invoiceNumber}?`}
+        confirmLabel={isDeleting ? 'Deleting...' : (deletePreview?.confirmButtonLabel || 'Delete')}
+        showConfirmButton={!deletePreview?.isBlocked}
+        isDestructive={true}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeleting) setShowDeleteConfirm(false);
+        }}
+      />
     </div>
   );
 };

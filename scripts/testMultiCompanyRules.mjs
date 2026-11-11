@@ -1294,7 +1294,7 @@ async function main() {
       functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
     },
     {
-      name: '[Payment Delete] Hard delete of payment is strictly DENIED to preserve audit trail',
+      name: '[Payment Delete] Hard delete of active payment is strictly DENIED to preserve audit trail',
       expectation: 'DENY',
       request: {
         auth: { uid: 'user_sjem_owner' },
@@ -1302,9 +1302,48 @@ async function main() {
         path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
       },
       resource: {
-        data: makePaymentData({ companyId: 'sjem' })
+        data: makePaymentData({ companyId: 'sjem', status: 'active' })
       },
       functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Delete - Voided] Active owner CAN delete voided payment during invoice cleanup',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem', status: 'voided' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Delete - Voided Staff Denied] Staff CANNOT delete voided payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_staff' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem', status: 'voided' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_staff', 'staff', 'active')
+    },
+    {
+      name: '[Payment Delete - Voided Cross-Company Denied] MNTS owner CANNOT delete SJEM voided payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-test-01`
+      },
+      resource: {
+        data: makePaymentData({ companyId: 'sjem', status: 'voided' })
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_owner', 'owner', 'active')
     },
     {
       name: '[Payment Create - MNTS] Active MNTS member CAN create payment for MNTS invoice MNTS/26-27/002',
@@ -1445,6 +1484,426 @@ async function main() {
         })
       },
       functionMocks: mockMembership('mnts', 'user_unauthorized', 'none', 'none')
+    },
+    {
+      name: '[Payment Delete - MNTS Voided] Active MNTS owner CAN delete MNTS voided payment during cleanup',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-void-01`
+      },
+      resource: {
+        data: makePaymentData({ id: 'pmt-mnts-void-01', companyId: 'mnts', status: 'voided' })
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Delete - Status void] Payment with status void CAN be deleted by active owner',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-sjem-void-02`
+      },
+      resource: {
+        data: makePaymentData({ id: 'pmt-sjem-void-02', companyId: 'sjem', status: 'void' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Delete - Active Denied] Active payment with status active is strictly DENIED even for owner',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-sjem-active-01`
+      },
+      resource: {
+        data: makePaymentData({ id: 'pmt-sjem-active-01', companyId: 'sjem', status: 'active' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Payment Delete - Unauthenticated] Unauthenticated user CANNOT delete voided payment',
+      expectation: 'DENY',
+      request: {
+        auth: null,
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-sjem-void-03`
+      },
+      resource: {
+        data: makePaymentData({ id: 'pmt-sjem-void-03', companyId: 'sjem', status: 'voided' })
+      }
+    },
+    {
+      name: '[Payment Delete - Admin] Active admin CAN delete voided payment',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_admin' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-sjem-void-admin`
+      },
+      resource: {
+        data: makePaymentData({ id: 'pmt-sjem-void-admin', companyId: 'sjem', status: 'voided' })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_admin', 'admin', 'active')
+    },
+    {
+      name: '[Payment Delete - Cross-Company SJEM Denied] SJEM owner CANNOT delete MNTS voided payment',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/payments/pmt-mnts-void-02`
+      },
+      resource: {
+        data: makePaymentData({ id: 'pmt-mnts-void-02', companyId: 'mnts', status: 'voided' })
+      },
+      functionMocks: mockMembership('mnts', 'user_sjem_owner', 'none', 'none')
+    },
+    {
+      name: '[Invoice Delete - MNTS Owner] Active MNTS owner CAN delete MNTS invoice',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/invoices/inv-mnts-001`
+      },
+      resource: {
+        data: makeInvoiceData({ id: 'inv-mnts-001', userId: 'user_mnts_owner', companyId: 'mnts' })
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_owner', 'owner', 'active')
+    },
+    {
+      name: '[Invoice Delete - MNTS Staff Denied] MNTS staff CANNOT delete MNTS invoice',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_mnts_staff' },
+        method: 'delete',
+        path: `/databases/${NAMED_DB}/documents/invoices/inv-mnts-001`
+      },
+      resource: {
+        data: makeInvoiceData({ id: 'inv-mnts-001', userId: 'user_mnts_staff', companyId: 'mnts' })
+      },
+      functionMocks: mockMembership('mnts', 'user_mnts_staff', 'staff', 'active')
+    },
+    // ===============================================================
+    // PHASE 3: Quotation Conversion & Multi-Company Authorization Tests
+    // ===============================================================
+    {
+      name: '[Quotation Convert - SJEM Owner] SJEM owner converting an SJEM quotation is ALLOWED',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-sjem-conv`,
+        resource: {
+          data: makeQuotationData({
+            id: 'qtn-sjem-conv',
+            companyId: 'sjem',
+            userId: 'user_sjem_owner',
+            createdBy: 'user_sjem_owner',
+            updatedBy: 'user_sjem_owner',
+            status: 'CONVERTED',
+            convertedToInvoiceId: 'inv-sjem-conv-001',
+            convertedToInvoiceNumber: 'SJEM/26-27/100',
+            convertedAt: '2026-11-03T11:00:00.000Z',
+            updatedAt: '2026-11-03T11:00:00.000Z'
+          })
+        }
+      },
+      resource: {
+        data: makeQuotationData({
+          id: 'qtn-sjem-conv',
+          companyId: 'sjem',
+          userId: 'user_sjem_owner',
+          createdBy: 'user_sjem_owner',
+          status: 'ACCEPTED'
+        })
+      },
+      functionMocks: [
+        ...mockMembership('sjem', 'user_sjem_owner', 'owner', 'active'),
+        { function: 'existsAfter', args: [{ exact_value: `/databases/${NAMED_DB}/documents/invoices/inv-sjem-conv-001` }], result: { value: true } },
+        {
+          function: 'getAfter',
+          args: [{ exact_value: `/databases/${NAMED_DB}/documents/invoices/inv-sjem-conv-001` }],
+          result: {
+            value: {
+              data: makeInvoiceData({
+                id: 'inv-sjem-conv-001',
+                companyId: 'sjem',
+                userId: 'user_sjem_owner',
+                createdBy: 'user_sjem_owner',
+                sourceQuotationId: 'qtn-sjem-conv',
+                invoiceNumber: 'SJEM/26-27/100'
+              })
+            }
+          }
+        }
+      ]
+    },
+    {
+      name: '[Quotation Convert - MNTS Owner] MNTS owner converting an MNTS quotation is ALLOWED',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-mnts-conv`,
+        resource: {
+          data: makeQuotationData({
+            id: 'qtn-mnts-conv',
+            companyId: 'mnts',
+            userId: 'user_mnts_owner',
+            createdBy: 'user_mnts_owner',
+            updatedBy: 'user_mnts_owner',
+            quotationNumber: 'MNTS/QTN/26-27/001',
+            companySnapshot: {
+              name: 'M N TRADING AND SERVICES',
+              phone: '+919440273388',
+              bankName: 'HDFC Bank',
+              accountNumber: '50200012345678',
+              ifscCode: 'HDFC0001234'
+            },
+            status: 'CONVERTED',
+            convertedToInvoiceId: 'inv-mnts-conv-001',
+            convertedToInvoiceNumber: 'MNTS/26-27/100',
+            convertedAt: '2026-11-03T11:00:00.000Z',
+            updatedAt: '2026-11-03T11:00:00.000Z'
+          })
+        }
+      },
+      resource: {
+        data: makeQuotationData({
+          id: 'qtn-mnts-conv',
+          companyId: 'mnts',
+          userId: 'user_mnts_owner',
+          createdBy: 'user_mnts_owner',
+          quotationNumber: 'MNTS/QTN/26-27/001',
+          companySnapshot: {
+            name: 'M N TRADING AND SERVICES',
+            phone: '+919440273388',
+            bankName: 'HDFC Bank',
+            accountNumber: '50200012345678',
+            ifscCode: 'HDFC0001234'
+          },
+          status: 'ACCEPTED'
+        })
+      },
+      functionMocks: [
+        ...mockMembership('mnts', 'user_mnts_owner', 'owner', 'active'),
+        { function: 'existsAfter', args: [{ exact_value: `/databases/${NAMED_DB}/documents/invoices/inv-mnts-conv-001` }], result: { value: true } },
+        {
+          function: 'getAfter',
+          args: [{ exact_value: `/databases/${NAMED_DB}/documents/invoices/inv-mnts-conv-001` }],
+          result: {
+            value: {
+              data: makeInvoiceData({
+                id: 'inv-mnts-conv-001',
+                companyId: 'mnts',
+                userId: 'user_mnts_owner',
+                createdBy: 'user_mnts_owner',
+                sourceQuotationId: 'qtn-mnts-conv',
+                invoiceNumber: 'MNTS/26-27/100'
+              })
+            }
+          }
+        }
+      ]
+    },
+    {
+      name: '[Quotation Access - Cross Company] SJEM owner accessing an MNTS quotation is DENIED',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-mnts-001`
+      },
+      resource: {
+        data: makeQuotationData({ id: 'qtn-mnts-001', companyId: 'mnts', userId: 'user_mnts_owner' })
+      },
+      functionMocks: mockMembership('mnts', 'user_sjem_owner', 'none', 'none')
+    },
+    {
+      name: '[Quotation Access - Cross Company] MNTS owner accessing an SJEM quotation is DENIED',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_mnts_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-sjem-001`
+      },
+      resource: {
+        data: makeQuotationData({ id: 'qtn-sjem-001', companyId: 'sjem', userId: 'user_sjem_owner' })
+      },
+      functionMocks: mockMembership('sjem', 'user_mnts_owner', 'none', 'none')
+    },
+    {
+      name: '[Quotation Convert - Staff Denied] Staff role CANNOT convert quotation (DENIED)',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_staff' },
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-sjem-conv`,
+        resource: {
+          data: makeQuotationData({
+            id: 'qtn-sjem-conv',
+            companyId: 'sjem',
+            userId: 'user_sjem_owner',
+            createdBy: 'user_sjem_owner',
+            updatedBy: 'user_sjem_staff',
+            status: 'CONVERTED',
+            convertedToInvoiceId: 'inv-sjem-conv-002',
+            convertedToInvoiceNumber: 'SJEM/26-27/101',
+            convertedAt: '2026-11-03T11:00:00.000Z',
+            updatedAt: '2026-11-03T11:00:00.000Z'
+          })
+        }
+      },
+      resource: {
+        data: makeQuotationData({
+          id: 'qtn-sjem-conv',
+          companyId: 'sjem',
+          userId: 'user_sjem_owner',
+          createdBy: 'user_sjem_owner',
+          status: 'ACCEPTED'
+        })
+      },
+      functionMocks: [
+        ...mockMembership('sjem', 'user_sjem_staff', 'staff', 'active'),
+        { function: 'existsAfter', args: [{ exact_value: `/databases/${NAMED_DB}/documents/invoices/inv-sjem-conv-002` }], result: { value: true } },
+        {
+          function: 'getAfter',
+          args: [{ exact_value: `/databases/${NAMED_DB}/documents/invoices/inv-sjem-conv-002` }],
+          result: {
+            value: {
+              data: makeInvoiceData({
+                id: 'inv-sjem-conv-002',
+                companyId: 'sjem',
+                userId: 'user_sjem_staff',
+                createdBy: 'user_sjem_staff',
+                sourceQuotationId: 'qtn-sjem-conv',
+                invoiceNumber: 'SJEM/26-27/101'
+              })
+            }
+          }
+        }
+      ]
+    },
+    {
+      name: '[Quotation Convert - Unauthenticated Denied] Unauthenticated request to convert quotation is DENIED',
+      expectation: 'DENY',
+      request: {
+        auth: null,
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-sjem-conv`,
+        resource: {
+          data: makeQuotationData({
+            id: 'qtn-sjem-conv',
+            companyId: 'sjem',
+            status: 'CONVERTED',
+            convertedToInvoiceId: 'inv-sjem-conv-001',
+            convertedToInvoiceNumber: 'SJEM/26-27/100',
+            convertedAt: '2026-11-03T11:00:00.000Z'
+          })
+        }
+      },
+      resource: {
+        data: makeQuotationData({ id: 'qtn-sjem-conv', companyId: 'sjem', status: 'ACCEPTED' })
+      }
+    },
+    {
+      name: '[Quotation Convert - Duplicate Denied] Already converted quotation cannot be converted again (DENIED)',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'update',
+        path: `/databases/${NAMED_DB}/documents/quotations/qtn-sjem-conv`,
+        resource: {
+          data: makeQuotationData({
+            id: 'qtn-sjem-conv',
+            companyId: 'sjem',
+            userId: 'user_sjem_owner',
+            createdBy: 'user_sjem_owner',
+            updatedBy: 'user_sjem_owner',
+            status: 'CONVERTED',
+            convertedToInvoiceId: 'inv-sjem-conv-002',
+            convertedToInvoiceNumber: 'SJEM/26-27/102',
+            convertedAt: '2026-11-03T12:00:00.000Z',
+            updatedAt: '2026-11-03T12:00:00.000Z'
+          })
+        }
+      },
+      resource: {
+        data: makeQuotationData({
+          id: 'qtn-sjem-conv',
+          companyId: 'sjem',
+          userId: 'user_sjem_owner',
+          createdBy: 'user_sjem_owner',
+          status: 'CONVERTED',
+          convertedToInvoiceId: 'inv-sjem-conv-001',
+          convertedToInvoiceNumber: 'SJEM/26-27/100',
+          convertedAt: '2026-11-03T11:00:00.000Z'
+        })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Quotation Convert - Invoice Read] Converted invoice read by company member is ALLOWED',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'get',
+        path: `/databases/${NAMED_DB}/documents/invoices/inv-sjem-conv-001`
+      },
+      resource: {
+        data: makeInvoiceData({
+          id: 'inv-sjem-conv-001',
+          companyId: 'sjem',
+          sourceQuotationId: 'qtn-sjem-conv',
+          invoiceNumber: 'SJEM/26-27/100'
+        })
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Quotation Convert - Linked Invoice Create] Linked invoice create matching converted quotation is ALLOWED',
+      expectation: 'ALLOW',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/invoices/inv-sjem-conv-001`,
+        resource: {
+          data: makeInvoiceData({
+            id: 'inv-sjem-conv-001',
+            companyId: 'sjem',
+            userId: 'user_sjem_owner',
+            createdBy: 'user_sjem_owner',
+            sourceQuotationId: 'qtn-sjem-conv',
+            invoiceNumber: 'SJEM/26-27/100'
+          })
+        }
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
+    },
+    {
+      name: '[Quotation Convert - Cross-Company Invoice Block] Invoice create for mismatched company during conversion is DENIED',
+      expectation: 'DENY',
+      request: {
+        auth: { uid: 'user_sjem_owner' },
+        method: 'create',
+        path: `/databases/${NAMED_DB}/documents/invoices/inv-mnts-conv-fake`,
+        resource: {
+          data: makeInvoiceData({
+            id: 'inv-mnts-conv-fake',
+            companyId: 'mnts',
+            userId: 'user_sjem_owner',
+            createdBy: 'user_sjem_owner',
+            sourceQuotationId: 'qtn-sjem-conv',
+            invoiceNumber: 'MNTS/26-27/100'
+          })
+        }
+      },
+      functionMocks: mockMembership('sjem', 'user_sjem_owner', 'owner', 'active')
     }
   ];
 

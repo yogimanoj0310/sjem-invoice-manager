@@ -1,22 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { Invoice, InvoicePaymentSummary } from '../types';
 import { useToast } from '../contexts/ToastContext';
-import { 
-  buildWhatsAppShareUrl, 
-  generateWhatsAppInvoiceShareMessage, 
+import {
+  buildWhatsAppShareUrl,
+  generateWhatsAppInvoiceShareMessage,
   generateWhatsAppPaymentReminderMessage,
-  sanitizePhoneNumberForWhatsApp 
+  sanitizePhoneNumberForWhatsApp,
 } from '../utils/paymentTracking';
-import { 
-  X, 
-  Share2, 
-  Copy, 
-  Check, 
-  AlertCircle, 
-  ExternalLink, 
-  MessageSquare, 
+import {
+  X,
+  Share2,
+  Copy,
+  Check,
+  AlertCircle,
+  ExternalLink,
+  MessageSquare,
   FileText,
-  Download
+  Download,
 } from 'lucide-react';
 
 interface WhatsAppShareModalProps {
@@ -53,7 +53,6 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Generate message based on mode
   let message = '';
   let title = '';
   let subtitle = '';
@@ -89,7 +88,7 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
       setCopied(true);
       showToast('Message copied to clipboard', 'success');
       setTimeout(() => setCopied(false), 2500);
-    } catch (err) {
+    } catch {
       showToast('Could not copy to clipboard. Please copy manually.', 'error');
     }
   };
@@ -112,27 +111,30 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
         }
       }
     } else {
-      showToast('Direct file sharing not supported on this browser. Please download the PDF and attach it manually.', 'info');
+      showToast(
+        'Direct file sharing not supported on this browser. Please download the PDF and attach it manually.',
+        'info'
+      );
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-neutral-200 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="p-5 border-b border-neutral-100 flex items-center justify-between bg-neutral-50/70">
+        <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-neutral-900">{title}</h3>
-              <p className="text-xs text-neutral-500">{subtitle}</p>
+              <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+              <p className="text-xs text-slate-500">{subtitle}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -141,7 +143,7 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
         <div className="p-5 space-y-4">
           {/* Customer Phone Number Section */}
           <div>
-            <label className="text-xs font-semibold text-neutral-700 block mb-1">
+            <label className="text-xs font-semibold text-slate-700 block mb-1">
               Recipient WhatsApp Phone Number
             </label>
             <input
@@ -149,7 +151,7 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
               placeholder="e.g. 9876543210 or 919876543210"
-              className="w-full px-3 py-2 text-xs font-mono border border-neutral-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+              className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
             />
             {sanitizedPhone ? (
               <p className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1 font-mono">
@@ -158,7 +160,7 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
             ) : (
               <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                No phone number specified — clicking &quot;Open WhatsApp&quot; will let you select a contact in WhatsApp, or you can copy the message below.
+                No phone number specified — clicking &ldquo;Open in WhatsApp&rdquo; will let you select a contact in WhatsApp, or you can copy the message below.
               </p>
             )}
           </div>
@@ -166,26 +168,29 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
           {/* Message Preview */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs font-semibold text-neutral-700">Message Preview</span>
+              <span className="text-xs font-semibold text-slate-700">Message Preview</span>
               <button
                 type="button"
                 onClick={handleCopyMessage}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 hover:text-neutral-900 cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
                 <span>{copied ? 'Copied!' : 'Copy Text'}</span>
               </button>
             </div>
-            <div className="p-3 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-neutral-800 whitespace-pre-line max-h-48 overflow-y-auto leading-relaxed select-all">
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-800 whitespace-pre-line max-h-48 overflow-y-auto leading-relaxed select-all custom-scrollbar">
               {message}
             </div>
           </div>
 
-          {/* Helpful Attachment / Native Sharing Note for PDF mode */}
           {mode === 'share_invoice' && (
             <div className="p-3 bg-blue-50/70 border border-blue-200/70 rounded-xl text-xs text-blue-900 space-y-1.5">
               <div className="flex items-center gap-1.5 font-bold">
-                <FileText className="w-4 h-4 text-blue-700 shrink-0" />
+                <FileText className="w-4 h-4 text-blue-600 shrink-0" />
                 <span>Attaching PDF to WhatsApp:</span>
               </div>
               <p className="text-[11px] text-blue-800 leading-normal">
@@ -216,28 +221,27 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
             </div>
           )}
 
-          {/* Manual Reminder Disclaimer */}
           {mode === 'payment_reminder' && (
             <div className="p-3 bg-amber-50/70 border border-amber-200/70 rounded-xl text-xs text-amber-900">
               <p className="text-[11px] leading-normal">
-                <strong>Manual Sending:</strong> Clicking &quot;Open in WhatsApp&quot; opens WhatsApp with your prefilled message so you can review the recipient and hit Send manually. No messages are sent in the background.
+                <strong>Manual Sending:</strong> Clicking &ldquo;Open in WhatsApp&rdquo; opens WhatsApp with your prefilled message so you can review the recipient and hit Send manually.
               </p>
             </div>
           )}
 
           {/* Actions */}
-          <div className="pt-2 border-t border-neutral-100 flex items-center justify-end gap-2.5">
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 rounded-xl transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={handleCopyMessage}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
             >
               <Copy className="w-4 h-4" />
               <span>Copy Message</span>
@@ -245,7 +249,7 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
             <button
               type="button"
               onClick={handleOpenWhatsApp}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
             >
               <ExternalLink className="w-4 h-4" />
               <span>Open in WhatsApp</span>

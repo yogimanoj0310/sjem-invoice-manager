@@ -23,10 +23,13 @@ function convertLessThanOneThousand(num: number): string {
   return current.trim();
 }
 
-export function numberToWords(amount: number): string {
-  if (!amount || isNaN(amount) || amount === 0) return 'Zero Rupees Only';
+export function numberToWords(amount: number | string): string {
+  const numericAmount = typeof amount === 'number' ? amount : parseFloat(String(amount || 0));
+  if (isNaN(numericAmount) || numericAmount <= 0) {
+    return 'Zero Rupees Only';
+  }
 
-  const rounded = Math.round(amount * 100) / 100;
+  const rounded = Math.round(numericAmount * 100) / 100;
   const rupees = Math.floor(rounded);
   const paise = Math.round((rounded - rupees) * 100);
 
@@ -54,11 +57,20 @@ export function numberToWords(amount: number): string {
     result += convertLessThanOneThousand(remainder) + ' ';
   }
 
-  result = (result.trim() || 'Zero') + ' Rupees';
-  if (paise > 0) {
-    result += ' and ' + convertLessThanOneThousand(paise) + ' Paise';
-  }
-  result += ' Only';
+  result = result.trim();
 
-  return result.replace(/\s+/g, ' ').trim();
+  let finalWords = '';
+  if (rupees > 0 && paise > 0) {
+    finalWords = `${result} Rupees and ${convertLessThanOneThousand(paise)} Paise Only`;
+  } else if (rupees > 0 && paise === 0) {
+    finalWords = `${result} Rupees Only`;
+  } else if (rupees === 0 && paise > 0) {
+    finalWords = `${convertLessThanOneThousand(paise)} Paise Only`;
+  } else {
+    finalWords = 'Zero Rupees Only';
+  }
+
+  return finalWords.replace(/\s+/g, ' ').trim();
 }
+
+export const numberToIndianRupeesWords = numberToWords;

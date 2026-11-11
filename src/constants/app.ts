@@ -6,7 +6,7 @@
  * values for the SJEM single-company GST billing application.
  */
 
-export const APP_NAME = 'SAI JYOTHI EARTH MOVERS (SJEM) - GST Billing';
+export const APP_NAME = 'GST BILLING SITE';
 export const APP_SHORT_NAME = 'SJEM';
 export const COMPANY_BRAND_NAME = 'SAI JYOTHI';
 export const COMPANY_SUB_BRAND = 'EARTH MOVERS (SJEM)';

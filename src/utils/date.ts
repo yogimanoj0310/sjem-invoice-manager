@@ -16,3 +16,15 @@ export function getTodayDateString(): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+export const getTodayISO = getTodayDateString;
+
+export function getDueDateISO(dueDays: number = 15, baseDateStr?: string): string {
+  const d = baseDateStr ? new Date(baseDateStr) : new Date();
+  if (isNaN(d.getTime())) return getTodayDateString();
+  d.setDate(d.getDate() + dueDays);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}

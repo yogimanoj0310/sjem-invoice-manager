@@ -149,7 +149,7 @@ service cloud.firestore {
         (data.updatedAt is string || data.updatedAt is timestamp) &&
         (data.status != 'CONVERTED' ?
           (!('convertedToInvoiceId' in data) || data.convertedToInvoiceId == null) :
-          (data.convertedToInvoiceId is string && data.convertedToInvoiceNumber is string && data.convertedAt is string));
+          (data.convertedToInvoiceId is string && data.convertedToInvoiceNumber is string && (data.convertedAt is string || data.convertedAt is timestamp)));
     }
 
     function hasLinkedInvoiceAfterConversion(quotationId) {
@@ -314,10 +314,10 @@ service cloud.firestore {
 
     // Quotations: Company scoped with legacy backward compatibility
     match /quotations/{quotationId} {
-      allow read: if isOwner(resource.data.userId) && (
+      allow read: if isAuthenticated() && (
         hasCompanyId(resource.data) ?
           isCompanyMember(resource.data.companyId) :
-          (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
+          (isCompanyMember('sjem') || isOwner(resource.data.userId))
       );
 
       allow create: if isOwner(request.resource.data.userId) &&
@@ -332,11 +332,11 @@ service cloud.firestore {
         ) &&
         isValidQuotation(request.resource.data);
 
-      allow update: if isOwner(resource.data.userId) &&
+      allow update: if isAuthenticated() &&
         (
           hasCompanyId(resource.data) ?
-            isCompanyMember(resource.data.companyId) :
-            (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
+            (isCompanyMember(resource.data.companyId) && (isOwner(resource.data.userId) || hasCompanyRole(resource.data.companyId, ['owner', 'admin']))) :
+            (isOwner(resource.data.userId) || hasCompanyRole('sjem', ['owner', 'admin']))
         ) &&
         resource.data.status != 'CONVERTED' &&
         request.resource.data.userId == resource.data.userId &&
@@ -356,10 +356,10 @@ service cloud.firestore {
         hasLinkedInvoiceAfterConversion(quotationId) &&
         isValidQuotation(request.resource.data);
 
-      allow delete: if isOwner(resource.data.userId) && (
+      allow delete: if isAuthenticated() && (
         hasCompanyId(resource.data) ?
-          isCompanyMember(resource.data.companyId) :
-          (isCompanyMember('sjem') || resource.data.userId == request.auth.uid)
+          (hasCompanyRole(resource.data.companyId, ['owner', 'admin']) || isOwner(resource.data.userId)) :
+          (hasCompanyRole('sjem', ['owner', 'admin']) || isOwner(resource.data.userId))
       );
     }
 
@@ -408,8 +408,15 @@ service cloud.firestore {
           (request.resource.data.status == 'voided' && hasCompanyRole(resource.data.companyId, ['owner', 'admin']))
         );
 
-      // Financial audit trail: no hard deletions allowed
-      allow delete: if false;
+      // Financial audit trail: active payments can never be deleted.
+      // Voided payments may only be deleted by company owner/admin during invoice cleanup or payments ledger deletion.
+      allow delete: if isAuthenticated() &&
+        (resource.data.status in ['voided', 'void'] || ('voidedAt' in resource.data && resource.data.voidedAt != null)) &&
+        (
+          hasCompanyId(resource.data) ?
+            hasCompanyRole(resource.data.companyId, ['owner', 'admin']) :
+            (hasCompanyRole('sjem', ['owner', 'admin']) || isOwner(resource.data.createdBy))
+        );
     }
   }
 }

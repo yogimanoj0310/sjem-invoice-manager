@@ -1,8 +1,16 @@
-import { Invoice, Payment, InvoicePaymentSummary, PaymentMethod } from '../types';
+import { Invoice, Payment, InvoicePaymentSummary, PaymentMethod, InvoiceDisplayStatus } from '../types';
 import { formatCurrency } from './currency';
 import { formatDate, getTodayDateString } from './date';
 
 const CURRENCY_PRECISION = 0.01;
+
+export const PAYMENT_METHODS: PaymentMethod[] = [
+  'Bank Transfer',
+  'UPI',
+  'Cheque',
+  'Cash',
+  'Other',
+];
 
 /**
  * Calculates a verified payment summary for an invoice based on recorded active payments.
@@ -58,9 +66,13 @@ export function calculatePaymentSummary(
   }
 
   // Determine final display badge status
-  let displayStatus: 'paid' | 'partially_paid' | 'unpaid' | 'overdue' | 'draft';
+  let displayStatus: InvoiceDisplayStatus;
   if (invoice.status === 'draft') {
     displayStatus = 'draft';
+  } else if (invoice.status === 'void') {
+    displayStatus = 'void';
+  } else if (invoice.status === 'cancelled') {
+    displayStatus = 'cancelled';
   } else if (paymentStatus === 'paid') {
     displayStatus = 'paid';
   } else if (isOverdue) {
@@ -286,4 +298,33 @@ export function formatReceiptNumber(payment: Payment): string {
   const cleanId = (payment.id || 'RCT').replace(/[^a-zA-Z0-9]/g, '');
   const shortId = (cleanId.length >= 4 ? cleanId.slice(-4) : cleanId.padStart(4, '0')).toUpperCase();
   return `RCT-${safeInv}-${shortId}`;
+}
+
+export function validatePaymentEntry(params: {
+  amount: number;
+  outstandingBalance: number;
+  paymentDate: string;
+  paymentMethod: string;
+  invoiceStatus?: string;
+}): string | null {
+  const { amount, outstandingBalance, paymentDate, paymentMethod, invoiceStatus } = params;
+  if (typeof amount !== 'number' || isNaN(amount) || !Number.isFinite(amount) || amount <= 0) {
+    return 'Payment amount must be greater than zero.';
+  }
+  if (!paymentDate || !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate.trim())) {
+    return 'Please enter a valid payment date (YYYY-MM-DD).';
+  }
+  if (!PAYMENT_METHODS.includes(paymentMethod as PaymentMethod)) {
+    return `Invalid payment method. Allowed: ${PAYMENT_METHODS.join(', ')}`;
+  }
+  if (invoiceStatus === 'draft') {
+    return 'Payments cannot be recorded against draft invoices.';
+  }
+  if (outstandingBalance <= 0) {
+    return 'This invoice is already fully paid.';
+  }
+  if (amount > outstandingBalance + CURRENCY_PRECISION) {
+    return `Payment amount (₹${amount.toLocaleString('en-IN')}) cannot exceed outstanding balance of ₹${outstandingBalance.toLocaleString('en-IN')}.`;
+  }
+  return null;
 }

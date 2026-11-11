@@ -1,382 +1,487 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
-import { Customer, InvoiceItem, Quotation } from '../types';
-import { generateQuotationNumber } from '../utils/quotationNumber';
-import { getTodayDateString } from '../utils/date';
-import { calculateInvoiceTotals, calculateItemGst } from '../utils/gstCalculator';
-import { numberToWords } from '../utils/numberToWords';
-import { createDocumentId } from '../utils/createDocumentId';
-import { appRoutes } from '../utils/routes';
-import { getQuotationFormRequiredFieldFailures, QuotationRuleValidationError } from '../utils/quotationCreateRuleValidation';
+import { Customer, InvoiceLineItem, QuotationStatus } from '../types';
 import { CustomerSelector } from '../components/CustomerSelector';
 import { InvoiceItemTable } from '../components/InvoiceItemTable';
 import { InvoiceTotals } from '../components/InvoiceTotals';
-import { ArrowLeft, CalendarDays, FileCheck, Hash, MapPin, Save, Truck } from 'lucide-react';
-import { resolveQuotationTerms } from '../utils/bankAccounts';
-
-import { formatCompanyQuotationNumber, getFallbackNextSequence } from '../utils/companyNumbering';
+import { QuotationPreview } from '../components/QuotationPreview';
+import { INDIAN_STATES } from '../constants/states';
+import { calculateInvoiceTotals, calculateLineItem, MAX_LINE_ITEMS } from '../utils/gst';
+import { getTodayISO, getDueDateISO } from '../utils/date';
+import {
+  FileCheck2,
+  Save,
+  Eye,
+  ArrowLeft,
+  Calendar,
+} from 'lucide-react';
 
 interface NewQuotationPageProps {
-  onNavigate: (path: string) => void;
-  quotationId?: string;
-  duplicateQuotationId?: string;
+  editId?: string;
+  onNavigate: (page: string, id?: string) => void;
 }
 
-function getDateAfterDays(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ onNavigate, quotationId, duplicateQuotationId }) => {
+export const NewQuotationPage: React.FC<NewQuotationPageProps> = ({ editId, onNavigate }) => {
   const {
     quotations,
     customers,
+    services,
     companyDetails,
-    isQuotationsLoading,
+    activeCompanyId,
     addQuotation,
     updateQuotation,
-    getCustomerById,
-    activeCompanyId,
-    activeCompany,
-    allocateDocumentNumber,
+    addCustomer,
+    updateCompanyDetails,
   } = useBilling();
   const { showToast } = useToast();
-  const existingQuotation = quotationId ? quotations.find((quotation) => quotation.id === quotationId) : undefined;
-  const quotationToDuplicate = duplicateQuotationId ? quotations.find((quotation) => quotation.id === duplicateQuotationId) : undefined;
-  const submittingRef = useRef(false);
-  const operationIdRef = useRef<string | null>(null);
-  const handlerInvocationCountRef = useRef(0);
-  const [isSaving, setIsSaving] = useState(false);
-  const defaultQtnPrefix = companyDetails.quotationPrefix || (activeCompanyId === 'mnts' ? 'MNTS' : 'SJEM');
-  const [quotationDate, setQuotationDate] = useState(existingQuotation?.quotationDate || getTodayDateString());
-  const [quotationNumber, setQuotationNumber] = useState(() => (
-    existingQuotation?.quotationNumber ||
-    formatCompanyQuotationNumber(
-      defaultQtnPrefix,
-      getFallbackNextSequence(quotations, activeCompanyId, 'quotation', existingQuotation?.quotationDate || getTodayDateString()),
-      existingQuotation?.quotationDate || getTodayDateString()
-    )
-  ));
-  const [validUntil, setValidUntil] = useState(existingQuotation?.validUntil || getDateAfterDays(30));
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(() => (
-    existingQuotation?.customer || quotationToDuplicate?.customer ||
-    (existingQuotation?.customerId || quotationToDuplicate?.customerId
-      ? getCustomerById(existingQuotation?.customerId || quotationToDuplicate?.customerId || '') || null
-      : customers[0] || null)
-  ));
-  const [placeOfSupply, setPlaceOfSupply] = useState(
-    existingQuotation?.placeOfSupply || quotationToDuplicate?.placeOfSupply || companyDetails.defaultPlaceOfSupply || companyDetails.state
-  );
-  const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState(
-    existingQuotation?.placeOfSupplyCode || quotationToDuplicate?.placeOfSupplyCode || companyDetails.defaultPlaceOfSupplyCode || companyDetails.stateCode
-  );
-  const [siteLocation, setSiteLocation] = useState(existingQuotation?.siteLocation || quotationToDuplicate?.siteLocation || '');
-  const [vehicleNumber, setVehicleNumber] = useState(existingQuotation?.vehicleNumber || quotationToDuplicate?.vehicleNumber || '');
-  const [workOrderNumber, setWorkOrderNumber] = useState(existingQuotation?.workOrderNumber || quotationToDuplicate?.workOrderNumber || '');
-  const [notes, setNotes] = useState(existingQuotation?.notes ?? quotationToDuplicate?.notes ?? companyDetails.defaultNotes ?? '');
-  const [termsAndConditions, setTermsAndConditions] = useState(
-    existingQuotation?.termsAndConditions ?? quotationToDuplicate?.termsAndConditions ?? resolveQuotationTerms(companyDetails)
-  );
-  const [isTermsDirty, setIsTermsDirty] = useState(false);
-  const [items, setItems] = useState<InvoiceItem[]>(() => {
-    if (existingQuotation) return existingQuotation.items.slice(0, 20);
-    if (quotationToDuplicate) {
-      return quotationToDuplicate.items.slice(0, 20).map((item) => ({ ...item, id: createDocumentId('item') }));
-    }
-    return [{
-      id: createDocumentId('item'),
-      description: '',
-      hsnSac: companyDetails.defaultHsnSac || '9973',
-      quantity: 1,
-      unit: 'Hours',
-      rate: 0,
-      taxableAmount: 0,
-      gstRate: companyDetails.defaultGstRate ?? 18,
-      cgstAmount: 0,
-      sgstAmount: 0,
-      igstAmount: 0,
-      totalAmount: 0,
-    }];
-  });
-  const isInterState = placeOfSupplyCode !== companyDetails.stateCode;
-  const previousInterStateRef = useRef(isInterState);
 
-  useEffect(() => {
-    if (quotationId) return;
-    setQuotationNumber(generateQuotationNumber(quotations.map((quotation) => quotation.quotationNumber), companyDetails.invoicePrefix));
-  }, [quotationId, quotations.length, companyDetails.invoicePrefix]);
+  const existingQuotation = editId
+    ? quotations.find((q) => q.id === editId)
+    : undefined;
 
-  useEffect(() => {
-    if (!selectedCustomer && customers.length > 0 && !quotationId) setSelectedCustomer(customers[0]);
-  }, [customers, selectedCustomer, quotationId]);
-
-  useEffect(() => {
-    if (quotationId || duplicateQuotationId || isTermsDirty) return;
-    setTermsAndConditions(resolveQuotationTerms(companyDetails));
-  }, [companyDetails, quotationId, duplicateQuotationId, isTermsDirty]);
-
-  useEffect(() => {
-    if (previousInterStateRef.current === isInterState) return;
-    setItems((currentItems) => currentItems.map((item) => {
-      const calculation = calculateItemGst(item.quantity, item.rate, item.gstRate, isInterState);
-      return {
-        ...item,
-        taxableAmount: calculation.taxableAmount,
-        cgstAmount: calculation.cgstAmount,
-        sgstAmount: calculation.sgstAmount,
-        igstAmount: calculation.igstAmount,
-        totalAmount: calculation.totalAmount,
-      };
-    }));
-    previousInterStateRef.current = isInterState;
-  }, [isInterState]);
-
-  const totals = calculateInvoiceTotals(items);
-
-  const handleSelectCustomer = (customer: Customer) => {
-    setSelectedCustomer(customer);
-    if (customer.state) setPlaceOfSupply(customer.state);
-    if (customer.stateCode) setPlaceOfSupplyCode(customer.stateCode);
+  const generateNextQuotationNumber = () => {
+    const prefix = companyDetails.quotationPrefix || 'SJEM/QTN/26-27/';
+    const num = String(quotations.length + 1).padStart(3, '0');
+    return prefix.endsWith('/') ? `${prefix}${num}` : `${prefix}/${num}`;
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submittingRef.current) return;
+  const [quotationNumber, setQuotationNumber] = useState(
+    existingQuotation?.quotationNumber || generateNextQuotationNumber()
+  );
+  const [quotationDate, setQuotationDate] = useState(
+    existingQuotation?.quotationDate || getTodayISO()
+  );
+  const [validUntil, setValidUntil] = useState(
+    existingQuotation?.validUntil || getDueDateISO(15)
+  );
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | undefined>(
+    existingQuotation?.customer || customers[0]
+  );
+  const [placeOfSupply, setPlaceOfSupply] = useState(
+    existingQuotation?.placeOfSupply ||
+      selectedCustomer?.state ||
+      companyDetails.state ||
+      'Andhra Pradesh'
+  );
+  const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState(
+    existingQuotation?.placeOfSupplyCode ||
+      selectedCustomer?.stateCode ||
+      companyDetails.stateCode ||
+      '37'
+  );
+  const [status, setStatus] = useState<QuotationStatus>(
+    existingQuotation?.status || 'DRAFT'
+  );
+  const [notes, setNotes] = useState(existingQuotation?.notes || '');
+  const [terms, setTerms] = useState(
+    existingQuotation?.termsAndConditions ||
+      companyDetails.quotationTerms ||
+      companyDetails.termsAndConditions ||
+      ''
+  );
+
+  useEffect(() => {
+    if (!editId) {
+      setTerms(companyDetails.quotationTerms || companyDetails.termsAndConditions || '');
+    }
+  }, [editId, companyDetails.quotationTerms, companyDetails.termsAndConditions]);
+
+  const [showPreview, setShowPreview] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const isInterState = useMemo(() => {
+    return placeOfSupplyCode !== (companyDetails.stateCode || '37');
+  }, [placeOfSupplyCode, companyDetails.stateCode]);
+
+  const [items, setItems] = useState<InvoiceLineItem[]>(() => {
+    if (existingQuotation && existingQuotation.items.length > 0) {
+      return existingQuotation.items;
+    }
+    const defaultSrv = services[0];
+    return [
+      calculateLineItem(
+        {
+          id: 'item-1',
+          serviceId: defaultSrv?.id,
+          description: defaultSrv?.name || 'Earthmoving Machinery Rental Charges',
+          productDescription: defaultSrv?.description || '',
+          hsnSac: defaultSrv?.hsnSac || companyDetails.defaultHsnSac || '9973',
+          quantity: 8,
+          unit: defaultSrv?.unit || 'Hours',
+          rate: defaultSrv?.defaultRate ?? defaultSrv?.rate ?? 1400,
+          gstRate: defaultSrv?.gstPercent ?? defaultSrv?.defaultGstRate ?? companyDetails.defaultGstRate ?? 18,
+        },
+        false
+      ),
+    ];
+  });
+
+  useEffect(() => {
+    setItems((prevItems) =>
+      prevItems.map((it) =>
+        calculateLineItem(
+          {
+            id: it.id,
+            serviceId: it.serviceId,
+            description: it.description,
+            productDescription: it.productDescription || '',
+            hsnSac: it.hsnSac,
+            quantity: it.quantity,
+            unit: it.unit,
+            rate: it.rate,
+            gstRate: it.gstRate,
+          },
+          isInterState
+        )
+      )
+    );
+  }, [isInterState]);
+
+  const handleSelectCustomer = (cust: Customer) => {
+    setSelectedCustomer(cust);
+    setPlaceOfSupply(cust.state);
+    setPlaceOfSupplyCode(cust.stateCode);
+  };
+
+  const handlePlaceOfSupplyChange = (stateName: string) => {
+    const st = INDIAN_STATES.find((s) => s.name === stateName);
+    setPlaceOfSupply(stateName);
+    if (st) setPlaceOfSupplyCode(st.code);
+  };
+
+  const totals = useMemo(() => {
+    return calculateInvoiceTotals(items, isInterState);
+  }, [items, isInterState]);
+
+  const handleSave = async (overrideStatus?: QuotationStatus) => {
+    if (!quotationNumber.trim()) {
+      showToast('Quotation number is required.', 'error');
+      return;
+    }
     if (!selectedCustomer) {
-      showToast('Please select or create a customer first', 'error');
+      showToast('Please select or add a customer before saving.', 'error');
       return;
     }
-    if (items.length === 0) {
-      showToast('Please add at least one line item', 'error');
+    if (items.length === 0 || items.every((i) => !i.description.trim())) {
+      showToast('Please add at least one machinery/service line item.', 'error');
       return;
     }
-    if (items.length > 20) {
-      showToast('Quotations support a maximum of 20 items', 'error');
+    if (items.length > MAX_LINE_ITEMS) {
+      showToast(`A quotation cannot exceed ${MAX_LINE_ITEMS} line items.`, 'error');
       return;
     }
 
-    submittingRef.current = true;
+    const duplicate = quotations.find(
+      (q) =>
+        q.quotationNumber.trim().toLowerCase() === quotationNumber.trim().toLowerCase() &&
+        q.id !== editId
+    );
+    if (duplicate) {
+      showToast(`Quotation number "${quotationNumber}" already exists.`, 'error');
+      return;
+    }
+
+    const finalStatus = overrideStatus || status;
+
+    const payload = {
+      quotationNumber: quotationNumber.trim(),
+      quotationDate,
+      validUntil,
+      status: finalStatus,
+      customerId: selectedCustomer.id,
+      customer: selectedCustomer,
+      placeOfSupply,
+      placeOfSupplyCode,
+      companySnapshot: existingQuotation?.companySnapshot || companyDetails,
+      items: items.map((it) => ({
+        ...it,
+        productDescription: (it.productDescription || '').trim(),
+      })),
+      subtotal: totals.taxableAmount,
+      totalTaxableAmount: totals.taxableAmount,
+      cgst: totals.cgstAmount,
+      sgst: totals.sgstAmount,
+      igst: totals.igstAmount,
+      totalGst: totals.totalGstAmount,
+      roundOff: totals.roundOff,
+      grandTotal: totals.grandTotal,
+      amountInWords: totals.amountInWords,
+      notes: notes.trim() || undefined,
+      termsAndConditions: terms.trim() || undefined,
+    };
+
     setIsSaving(true);
-    if (!quotationId) {
-      const operationId = operationIdRef.current || createDocumentId('qtn');
-      operationIdRef.current = operationId;
-      handlerInvocationCountRef.current += 1;
-      if (import.meta.env.DEV) {
-        console.info('[Quotation Create] handler invoked', {
-          collection: 'quotations',
-          handlerInvocationCount: handlerInvocationCountRef.current,
-        });
-      }
-    }
     try {
-      let assignedQuotationNumber = existingQuotation?.quotationNumber || quotationNumber;
-      if (!quotationId && !duplicateQuotationId) {
-        try {
-          assignedQuotationNumber = await allocateDocumentNumber('quotation', activeCompanyId, quotationDate);
-        } catch {
-          assignedQuotationNumber = quotationNumber;
-        }
-      }
-      const data: Omit<Quotation, 'id' | 'userId' | 'createdBy' | 'updatedBy' | 'createdAt' | 'updatedAt'> = {
-        companyId: existingQuotation?.companyId || activeCompanyId,
-        quotationNumber: assignedQuotationNumber,
-        quotationDate,
-        validUntil,
-        customerId: selectedCustomer.id,
-        customer: selectedCustomer,
-        companySnapshot: companyDetails,
-        placeOfSupply,
-        placeOfSupplyCode,
-        siteLocation: siteLocation || undefined,
-        workOrderNumber: workOrderNumber || undefined,
-        vehicleNumber: vehicleNumber || undefined,
-        items,
-        subtotal: totals.taxableAmount,
-        totalTaxableAmount: totals.taxableAmount,
-        cgst: totals.cgstAmount,
-        sgst: totals.sgstAmount,
-        igst: totals.igstAmount,
-        totalGst: totals.totalGstAmount,
-        roundOff: totals.roundOff,
-        grandTotal: totals.grandTotal,
-        amountInWords: numberToWords(totals.grandTotal),
-        notes: notes || undefined,
-        termsAndConditions: termsAndConditions || undefined,
-        status: existingQuotation?.status || 'DRAFT',
-      };
-
-      if (quotationId) {
-        if (!existingQuotation) throw new Error('Quotation is not available for editing');
-        await updateQuotation(quotationId, data);
-        showToast('Quotation updated successfully', 'success');
-        onNavigate(appRoutes.quotation(quotationId));
+      if (editId && existingQuotation) {
+        await updateQuotation(editId, payload);
+        showToast(`Quotation ${quotationNumber} updated!`, 'success');
+        onNavigate('quotation-detail', editId);
       } else {
-        const formFailures = getQuotationFormRequiredFieldFailures(data);
-        if (formFailures.length > 0) {
-          showToast(`Please correct the quotation fields: ${formFailures.slice(0, 3).join('; ')}`, 'error');
-          return;
+        const newId = await addQuotation({
+          ...payload,
+          status: 'DRAFT',
+        });
+        if (finalStatus !== 'DRAFT') {
+          await updateQuotation(newId, { status: finalStatus });
         }
-        const operationId = operationIdRef.current!;
-        const createdId = await addQuotation(data, operationId);
-        showToast('Quotation created successfully', 'success');
-        onNavigate(appRoutes.quotation(createdId));
+        showToast(`Quotation ${quotationNumber} created!`, 'success');
+        onNavigate('quotation-detail', newId);
       }
-    } catch (error) {
-      console.error('Failed to save quotation:', error);
-      showToast(
-        error instanceof QuotationRuleValidationError
-          ? error.message
-          : quotationId ? 'Failed to update quotation' : 'Failed to create quotation',
-        'error',
-      );
+    } catch (err: any) {
+      showToast(err?.message || 'Error saving quotation', 'error');
     } finally {
-      submittingRef.current = false;
       setIsSaving(false);
     }
   };
 
-  if (duplicateQuotationId && isQuotationsLoading && !quotationToDuplicate) {
-    return <p className="py-16 text-center text-sm text-neutral-500">Loading quotation to duplicate...</p>;
-  }
-
-  if (duplicateQuotationId && !quotationToDuplicate) {
-    return (
-      <div className="text-center py-16 space-y-4">
-        <p className="text-sm font-semibold text-neutral-600">Quotation to duplicate was not found.</p>
-        <button type="button" onClick={() => onNavigate(appRoutes.quotations)} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">Back to Quotations</button>
-      </div>
-    );
-  }
-
-  if (quotationId && !existingQuotation) {
-    return (
-      <div className="text-center py-16 space-y-4">
-        <p className="text-sm font-semibold text-neutral-600">Quotation not found.</p>
-        <button type="button" onClick={() => onNavigate(appRoutes.quotations)} className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-xl">
-          Back to Quotations
-        </button>
-      </div>
-    );
-  }
+  const previewQuotationObject = {
+    id: editId || 'preview-temp',
+    userId: '',
+    quotationNumber,
+    quotationDate,
+    validUntil,
+    status,
+    customerId: selectedCustomer?.id || '',
+    customer: selectedCustomer || {
+      id: '',
+      name: 'Sample Customer',
+      companyName: 'Sample Company',
+      address: 'Address',
+      city: 'Guntur',
+      state: placeOfSupply,
+      stateCode: placeOfSupplyCode,
+      phone: '',
+    },
+    placeOfSupply,
+    placeOfSupplyCode,
+    companySnapshot: companyDetails,
+    items,
+    subtotal: totals.taxableAmount,
+    totalTaxableAmount: totals.taxableAmount,
+    cgst: totals.cgstAmount,
+    sgst: totals.sgstAmount,
+    igst: totals.igstAmount,
+    totalGst: totals.totalGstAmount,
+    roundOff: totals.roundOff,
+    grandTotal: totals.grandTotal,
+    amountInWords: totals.amountInWords,
+    notes,
+    termsAndConditions: terms,
+    createdAt: '',
+    updatedAt: '',
+    createdBy: '',
+    updatedBy: '',
+  };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 pb-12">
-      <div className="flex items-center justify-between gap-4">
+    <div className="space-y-6 pb-10">
+      {/* Top Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <button type="button" disabled={isSaving} onClick={() => onNavigate(appRoutes.quotations)} className="p-2 text-neutral-500 hover:text-neutral-800 hover:bg-white rounded-xl transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={() => onNavigate('quotations')}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+          >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <div className="flex items-center gap-2 mb-0.5">
-              <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                {activeCompany.shortName}
-              </span>
-              <span className="text-xs font-semibold text-neutral-500">{activeCompany.name}</span>
-            </div>
-            <h1 className="text-xl md:text-2xl font-black text-neutral-900 tracking-tight">
-              {quotationId ? 'Edit Quotation' : duplicateQuotationId ? 'Duplicate Quotation' : 'Create Quotation'}
+            <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+              {editId ? `Edit Quotation — ${quotationNumber}` : 'Create New Quotation'}
             </h1>
-            <p className="text-xs text-neutral-500">
-              {quotationId ? `Editing ${existingQuotation?.quotationNumber}` : duplicateQuotationId ? `Based on ${quotationToDuplicate?.quotationNumber}` : 'Prepare a GST quotation for machinery and earthworks'}
+            <p className="text-xs text-slate-500">
+              Prepare commercial machinery rental or earthwork proposals with full GST calculation.
             </p>
           </div>
         </div>
-        <button type="submit" disabled={isSaving} className="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer">
-          <Save className="w-4 h-4" />
-          <span>{isSaving ? 'Saving...' : quotationId ? 'Save Changes' : 'Save Quotation'}</span>
-        </button>
-      </div>
 
-      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5"><Hash className="w-3.5 h-3.5 text-amber-600" />Quotation No. *</label>
-          <input required type="text" readOnly value={quotationId ? existingQuotation?.quotationNumber || quotationNumber : quotationNumber} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl font-mono font-bold text-neutral-900 focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5 text-amber-600" />Quotation Date *</label>
-          <input required type="date" value={quotationDate} onChange={(event) => {
-            const newDate = event.target.value;
-            setQuotationDate(newDate);
-            if (!quotationId && !duplicateQuotationId) {
-              setQuotationNumber(formatCompanyQuotationNumber(
-                defaultQtnPrefix,
-                getFallbackNextSequence(quotations, activeCompanyId, 'quotation', newDate),
-                newDate
-              ));
-            }
-          }} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1">Valid Until *</label>
-          <input required type="date" min={quotationDate} value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1">Status</label>
-          <input readOnly value={existingQuotation?.status || 'DRAFT'} className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-xl bg-neutral-50 font-semibold text-neutral-600" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowPreview(!showPreview)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
+          >
+            <Eye className="w-4 h-4 text-blue-600" />
+            <span>{showPreview ? 'Back to Editor' : 'Live A4 Preview'}</span>
+          </button>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => handleSave('DRAFT')}
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+          >
+            Save as Draft
+          </button>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => handleSave(status === 'DRAFT' ? 'SENT' : status)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <Save className="w-4 h-4" />
+            <span>{editId ? 'Update Quotation' : 'Save & Finalize Quotation'}</span>
+          </button>
         </div>
       </div>
 
-      <CustomerSelector selectedCustomer={selectedCustomer} onSelectCustomer={handleSelectCustomer} />
+      {showPreview ? (
+        <div className="space-y-4">
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 flex items-center justify-between">
+            <span className="font-medium">
+              Previewing A4 Quotation layout. Click &ldquo;Save &amp; Finalize Quotation&rdquo; above to save.
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowPreview(false)}
+              className="font-bold text-blue-700 underline cursor-pointer"
+            >
+              Return to Form
+            </button>
+          </div>
+          <QuotationPreview quotation={previewQuotationObject} company={companyDetails} />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Quotation Metadata Card */}
+          <div className="bg-white rounded-xl p-5 border border-slate-200/90 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Quotation Number *
+              </label>
+              <div className="relative">
+                <FileCheck2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={quotationNumber}
+                  onChange={(e) => setQuotationNumber(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-xs font-mono font-bold border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none"
+                />
+              </div>
+            </div>
 
-      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-amber-600" />Place of Supply / State</label>
-          <input type="text" value={placeOfSupply} onChange={(event) => setPlaceOfSupply(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1">State Code</label>
-          <input type="text" value={placeOfSupplyCode} onChange={(event) => setPlaceOfSupplyCode(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl font-mono focus:ring-2 focus:ring-amber-500 outline-none" />
-          <span className="text-[10px] text-neutral-500 mt-1 block">{isInterState ? 'Inter-State: IGST applicable' : 'Intra-State: CGST + SGST applicable'}</span>
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-neutral-500" />Site / Work Location</label>
-          <input type="text" value={siteLocation} onChange={(event) => setSiteLocation(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1 flex items-center gap-1.5"><Truck className="w-3.5 h-3.5 text-neutral-500" />Default Vehicle / Machine No.</label>
-          <input type="text" value={vehicleNumber} onChange={(event) => setVehicleNumber(event.target.value.toUpperCase())} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl font-mono uppercase focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1">Work Order Number</label>
-          <input type="text" value={workOrderNumber} onChange={(event) => setWorkOrderNumber(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-      </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Quotation Date *
+              </label>
+              <div className="relative">
+                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="date"
+                  value={quotationDate}
+                  onChange={(e) => setQuotationDate(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none"
+                />
+              </div>
+            </div>
 
-      <InvoiceItemTable items={items} isInterState={isInterState} onChange={setItems} maxItems={20} />
-      <InvoiceTotals
-        taxableAmount={totals.taxableAmount}
-        cgstAmount={totals.cgstAmount}
-        sgstAmount={totals.sgstAmount}
-        igstAmount={totals.igstAmount}
-        totalGstAmount={totals.totalGstAmount}
-        roundOff={totals.roundOff}
-        grandTotal={totals.grandTotal}
-        isInterState={isInterState}
-      />
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Valid Until
+              </label>
+              <input
+                type="date"
+                value={validUntil}
+                onChange={(e) => setValidUntil(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none"
+              />
+            </div>
 
-      <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1">Notes</label>
-          <textarea rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-neutral-700 mb-1">Terms &amp; Conditions</label>
-          <textarea rows={3} value={termsAndConditions} onChange={(event) => { setIsTermsDirty(true); setTermsAndConditions(event.target.value); }} className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none" />
-        </div>
-      </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Place of Supply (State) *
+              </label>
+              <select
+                value={placeOfSupply}
+                onChange={(e) => handlePlaceOfSupplyChange(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none cursor-pointer"
+              >
+                {INDIAN_STATES.map((st) => (
+                  <option key={st.code} value={st.name}>
+                    {st.name} ({st.code})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-      <div className="flex justify-end gap-3">
-        <button type="button" disabled={isSaving} onClick={() => onNavigate(appRoutes.quotations)} className="px-5 py-2.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-200 rounded-xl transition-colors cursor-pointer">Cancel</button>
-        <button type="submit" disabled={isSaving} className="inline-flex items-center gap-2 px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer">
-          <FileCheck className="w-4 h-4" />
-          <span>{isSaving ? 'Saving...' : quotationId ? 'Save Changes' : 'Save Quotation'}</span>
-        </button>
-      </div>
-    </form>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Quotation Status
+              </label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as QuotationStatus)}
+                className="w-full px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none cursor-pointer"
+              >
+                <option value="DRAFT">Draft</option>
+                <option value="SENT">Sent</option>
+                <option value="ACCEPTED">Accepted</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="EXPIRED">Expired</option>
+                {status === 'CONVERTED' && <option value="CONVERTED">Converted</option>}
+              </select>
+            </div>
+          </div>
+
+          {/* Customer Selector */}
+          <CustomerSelector
+            customers={customers}
+            selectedCustomerId={selectedCustomer?.id || ''}
+            onSelectCustomer={handleSelectCustomer}
+            onAddNewCustomer={addCustomer}
+            activeCompanyId={activeCompanyId}
+          />
+
+          {/* Line Items Table */}
+          <InvoiceItemTable
+            items={items}
+            services={services}
+            isInterState={isInterState}
+            defaultHsnSac={companyDetails.defaultHsnSac || '9973'}
+            defaultGstRate={companyDetails.defaultGstRate ?? 18}
+            onChangeItems={setItems}
+          />
+
+          {/* Bottom Grid: Notes & Terms + Totals */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 bg-white rounded-xl p-5 border border-slate-200/90 shadow-2xs space-y-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                Quotation Notes & Commercial Terms
+              </h3>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Proposal Notes / Mobilization Remarks
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="e.g. Mobilization charges extra as applicable. Rates valid for 15 days."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Terms & Conditions
+                </label>
+                <textarea
+                  rows={4}
+                  value={terms}
+                  onChange={(e) => setTerms(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-5">
+              <InvoiceTotals
+                {...totals}
+                isInterState={isInterState}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

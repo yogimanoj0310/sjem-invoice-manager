@@ -1,286 +1,340 @@
-import React, { useRef, useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useBilling } from '../contexts/BillingContext';
 import { useToast } from '../contexts/ToastContext';
 import { Customer } from '../types';
-import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { INDIAN_STATES } from '../constants/states';
+import { validateGSTIN } from '../utils/gst';
+import { formatCurrency } from '../utils/currency';
 import { EmptyState } from '../components/ui/EmptyState';
-import { createDocumentId } from '../utils/createDocumentId';
-import { auth } from '../lib/firebase';
-import { appRoutes } from '../utils/routes';
-import { 
-  Users, 
-  Search, 
-  Plus, 
-  Building, 
-  MapPin, 
-  Phone, 
-  Mail, 
-  Edit, 
-  Trash2, 
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import {
+  Users,
+  Plus,
+  Search,
+  Building2,
+  MapPin,
+  Phone,
+  Mail,
+  Edit3,
+  Trash2,
+  Eye,
   X,
-  FileText,
-  Eye
+  AlertCircle,
 } from 'lucide-react';
 
 interface CustomersPageProps {
-  onNavigate: (path: string) => void;
+  onNavigate: (page: string, id?: string) => void;
 }
 
 export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
-  const { customers, invoices, companyDetails, addCustomer, updateCustomer, deleteCustomer } = useBilling();
+  const {
+    customers,
+    invoices,
+    quotations,
+    activeCompanyId,
+    addCustomer,
+    updateCustomer,
+    deleteCustomer,
+    getInvoicePaymentSummary,
+  } = useBilling();
   const { showToast } = useToast();
-  const submittingRef = useRef(false);
-  const createOperationIdRef = useRef<string | null>(null);
-  const createInvocationCountRef = useRef(0);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    companyName: '',
-    gstin: '',
-    pan: '',
-    address: '',
-    city: companyDetails.city || 'Bengaluru',
-    state: companyDetails.state || 'Karnataka',
-    stateCode: companyDetails.stateCode || '29',
-    pincode: '',
-    phone: '',
-    email: '',
-  });
-
-  const filtered = customers.filter(
-    (c) =>
-      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (c.companyName && c.companyName.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (c.gstin && c.gstin.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      c.city.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Form states
+  const [name, setName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [pan, setPan] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('Guntur');
+  const [state, setState] = useState('Andhra Pradesh');
+  const [stateCode, setStateCode] = useState('37');
+  const [pincode, setPincode] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
 
   const openAddModal = () => {
-    createOperationIdRef.current = null;
-    createInvocationCountRef.current = 0;
     setEditingCustomer(null);
-    setFormData({
-      name: '',
-      companyName: '',
-      gstin: '',
-      pan: '',
-      address: '',
-      city: companyDetails.city || 'Bengaluru',
-      state: companyDetails.state || 'Karnataka',
-      stateCode: companyDetails.stateCode || '29',
-      pincode: '',
-      phone: '',
-      email: '',
-    });
-    setModalOpen(true);
+    setName('');
+    setCompanyName('');
+    setGstin('');
+    setPan('');
+    setAddress('');
+    setCity('Guntur');
+    setState('Andhra Pradesh');
+    setStateCode('37');
+    setPincode('');
+    setPhone('');
+    setEmail('');
+    setIsModalOpen(true);
   };
 
-  const openEditModal = (c: Customer) => {
-    createOperationIdRef.current = null;
-    createInvocationCountRef.current = 0;
-    setEditingCustomer(c);
-    setFormData({
-      name: c.name,
-      companyName: c.companyName || '',
-      gstin: c.gstin || '',
-      pan: c.pan || '',
-      address: c.address,
-      city: c.city,
-      state: c.state,
-      stateCode: c.stateCode,
-      pincode: c.pincode || '',
-      phone: c.phone,
-      email: c.email || '',
-    });
-    setModalOpen(true);
+  const openEditModal = (cust: Customer) => {
+    setEditingCustomer(cust);
+    setName(cust.name);
+    setCompanyName(cust.companyName || cust.name);
+    setGstin(cust.gstin || '');
+    setPan(cust.pan || '');
+    setAddress(cust.address);
+    setCity(cust.city);
+    setState(cust.state);
+    setStateCode(cust.stateCode);
+    setPincode(cust.pincode || '');
+    setPhone(cust.phone);
+    setEmail(cust.email || '');
+    setIsModalOpen(true);
+  };
+
+  const handleStateChange = (stateName: string) => {
+    const found = INDIAN_STATES.find((s) => s.name === stateName);
+    setState(stateName);
+    if (found) setStateCode(found.code);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingCustomer) {
-      const operationId = createOperationIdRef.current || createDocumentId('cust');
-      createOperationIdRef.current = operationId;
-      createInvocationCountRef.current += 1;
-      if (import.meta.env.DEV) {
-        console.log('[CREATE DEBUG]', {
-          operationId,
-          documentId: operationId,
-          collection: 'customers',
-          timestamp: new Date().toISOString(),
-          authUid: auth?.currentUser?.uid ?? null,
-          handlerInvocationCount: createInvocationCountRef.current,
-        });
-      }
+    if (!companyName.trim() && !name.trim()) {
+      showToast('Please enter a company or customer name.', 'error');
+      return;
     }
-    if (submittingRef.current) return;
-    if (!formData.name.trim()) return;
+    if (isSaving) return;
 
-    submittingRef.current = true;
-    setIsSubmitting(true);
+    const payload: Omit<Customer, 'id'> = {
+      companyId: editingCustomer?.companyId || activeCompanyId,
+      name: name.trim() || companyName.trim(),
+      companyName: companyName.trim() || name.trim(),
+      gstin: gstin.trim().toUpperCase() || undefined,
+      pan: pan.trim().toUpperCase() || undefined,
+      address: address.trim(),
+      city: city.trim(),
+      state,
+      stateCode,
+      pincode: pincode.trim() || undefined,
+      phone: phone.trim(),
+      email: email.trim() || undefined,
+    };
+
+    setIsSaving(true);
     try {
       if (editingCustomer) {
-        await updateCustomer(editingCustomer.id, formData);
-        showToast('Client details updated', 'success');
+        await updateCustomer(editingCustomer.id, payload);
+        showToast('Customer updated successfully!', 'success');
       } else {
-        const operationId = createOperationIdRef.current!;
-        await addCustomer(formData, operationId);
-        showToast('Client added successfully', 'success');
+        await addCustomer(payload);
+        showToast('New customer added!', 'success');
       }
-      setModalOpen(false);
-    } catch (err) {
-      showToast('Error saving client', 'error');
+      setIsModalOpen(false);
+    } catch (err: any) {
+      showToast(err?.message || 'Error saving customer', 'error');
     } finally {
-      submittingRef.current = false;
-      setIsSubmitting(false);
+      setIsSaving(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    try {
-      await deleteCustomer(deleteId);
-      showToast('Client deleted', 'success');
-    } catch (err) {
-      showToast('Failed to delete client', 'error');
-    } finally {
-      setDeleteId(null);
-    }
+  const filteredCustomers = useMemo(() => {
+    return customers.filter((c) => {
+      if (!searchTerm.trim()) return true;
+      const q = searchTerm.toLowerCase();
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.companyName || '').toLowerCase().includes(q) ||
+        (c.gstin && c.gstin.toLowerCase().includes(q)) ||
+        c.city.toLowerCase().includes(q) ||
+        c.phone.includes(q)
+      );
+    });
+  }, [customers, searchTerm]);
+
+  const getCustomerStats = (customerId: string) => {
+    const custInvoices = invoices.filter(
+      (i) => i.customerId === customerId && i.status !== 'draft'
+    );
+    const custQuotations = quotations.filter((q) => q.customerId === customerId);
+    const totalBilled = custInvoices.reduce((acc, i) => acc + i.grandTotal, 0);
+    const pending = custInvoices.reduce(
+      (acc, i) => acc + getInvoicePaymentSummary(i).outstandingBalance,
+      0
+    );
+    return {
+      count: custInvoices.length,
+      quotationCount: custQuotations.length,
+      totalBilled,
+      pending,
+    };
   };
+
+  const isGstinValid = !gstin || validateGSTIN(gstin);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl md:text-2xl font-black text-neutral-900 tracking-tight">
-            Client Directory & Sites
+          <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+            Customers & Contractors
           </h1>
-          <p className="text-xs text-neutral-500 mt-0.5">
-            Registered construction contractors, companies, GSTINs, and billing addresses.
+          <p className="text-xs text-slate-500 mt-1">
+            Directory of construction contractors, real estate developers, and B2B GSTIN client accounts.
           </p>
         </div>
         <button
+          type="button"
           onClick={openAddModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer self-start"
         >
           <Plus className="w-4 h-4" />
-          <span>Add New Client</span>
+          <span>Add New Customer</span>
         </button>
       </div>
 
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Total Registered Clients
+          </p>
+          <p className="text-xl font-bold font-mono text-slate-900 mt-1">{customers.length}</p>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            B2B GSTIN Registered
+          </p>
+          <p className="text-xl font-bold font-mono text-blue-600 mt-1">
+            {customers.filter((c) => Boolean(c.gstin)).length}
+          </p>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Unregistered / B2C Clients
+          </p>
+          <p className="text-xl font-bold font-mono text-slate-700 mt-1">
+            {customers.filter((c) => !c.gstin).length}
+          </p>
+        </div>
+      </div>
+
       {/* Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-neutral-200/80 shadow-xs">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+      <div className="bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
+        <div className="relative max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search clients by company name, contact, city, or GSTIN..."
+            placeholder="Search by company, contact person, GSTIN, city or phone..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-xs border border-neutral-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+            className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-xl outline-none text-slate-800 transition-colors"
           />
         </div>
       </div>
 
-      {/* Customer Cards Grid */}
-      {filtered.length === 0 ? (
+      {/* Customers Grid */}
+      {filteredCustomers.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="No Clients Found"
-          description={searchTerm ? "No clients match your search query." : "No clients have been added yet."}
-          actionText="Add New Client"
+          title="No customers found"
+          description="Add your regular contractors and clients to speed up GST invoice and quotation generation."
+          actionText="Add First Customer"
           onAction={openAddModal}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((c) => {
-            const clientInvoices = invoices.filter((inv) => inv.customerId === c.id);
-            const totalBilled = clientInvoices.reduce((acc, inv) => acc + (inv.grandTotal || 0), 0);
-
+          {filteredCustomers.map((cust) => {
+            const stats = getCustomerStats(cust.id);
             return (
               <div
-                key={c.id}
-                className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow space-y-4"
+                key={cust.id}
+                className="bg-white rounded-xl p-5 border border-slate-200/90 shadow-2xs hover:border-blue-300 hover:shadow-sm transition-all flex flex-col justify-between"
               >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 bg-amber-50 rounded-xl flex items-center justify-center text-amber-700 border border-amber-100">
-                        <Building className="w-5 h-5" />
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
+                        <Building2 className="w-5 h-5" />
                       </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-neutral-900">{c.companyName || c.name}</h3>
-                        <p className="text-[11px] text-neutral-500">{c.name}</p>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-slate-900 truncate">
+                          {cust.companyName}
+                        </h3>
+                        <p className="text-xs text-slate-500 truncate">{cust.name}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
-                        onClick={() => onNavigate(appRoutes.customer(c.id))}
-                        className="p-1.5 text-neutral-400 hover:text-amber-700 rounded-lg hover:bg-neutral-50"
-                        title="View Customer"
+                        type="button"
+                        onClick={() => openEditModal(cust)}
+                        className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg cursor-pointer"
+                        title="Edit Customer"
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <Edit3 className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => openEditModal(c)}
-                        className="p-1.5 text-neutral-400 hover:text-amber-700 rounded-lg hover:bg-neutral-50"
-                        title="Edit Client"
+                        type="button"
+                        onClick={() => setDeleteId(cust.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        title="Delete Customer"
                       >
-                        <Edit className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteId(c.id)}
-                        className="p-1.5 text-neutral-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
-                        title="Delete Client"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-neutral-100 space-y-1.5 text-xs text-neutral-600">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 w-12">GSTIN:</span>
-                      <span className="font-mono font-bold text-neutral-800">
-                        {c.gstin || <span className="text-neutral-400 font-normal">Unregistered</span>}
-                      </span>
-                    </div>
+                  <div className="space-y-1.5 text-xs text-slate-600 pt-1">
                     <div className="flex items-start gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0 mt-0.5" />
-                      <span className="text-[11px] leading-tight text-neutral-600">
-                        {c.address}, {c.city}, {c.state} ({c.stateCode})
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <span>
+                        {cust.address}, {cust.city}, {cust.state} ({cust.stateCode})
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Phone className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0" />
-                      <span className="text-[11px] font-medium text-neutral-700">{c.phone}</span>
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{cust.phone}</span>
                     </div>
-                    {c.email && (
+                    {cust.email && (
                       <div className="flex items-center gap-2">
-                        <Mail className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0" />
-                        <span className="text-[11px] text-neutral-500 truncate">{c.email}</span>
+                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{cust.email}</span>
                       </div>
+                    )}
+                  </div>
+
+                  <div className="pt-1 flex flex-wrap items-center gap-2">
+                    <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-mono font-semibold">
+                      GSTIN: {cust.gstin || 'Unregistered'}
+                    </span>
+                    {stats.quotationCount > 0 && (
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold">
+                        {stats.quotationCount} Quotation{stats.quotationCount !== 1 ? 's' : ''}
+                      </span>
                     )}
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-neutral-100 flex items-center justify-between text-xs">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                   <div>
-                    <span className="text-neutral-400 block text-[10px] uppercase font-semibold">Total Invoiced</span>
-                    <span className="font-mono font-bold text-amber-700">₹{totalBilled.toLocaleString('en-IN')}</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                      Total Billed ({stats.count})
+                    </span>
+                    <span className="font-extrabold text-slate-900 font-mono">
+                      {formatCurrency(stats.totalBilled)}
+                    </span>
+                    {stats.pending > 0 && (
+                      <span className="text-[10px] text-rose-600 font-semibold block font-mono">
+                        Due: {formatCurrency(stats.pending)}
+                      </span>
+                    )}
                   </div>
                   <button
-                    onClick={() => onNavigate(appRoutes.newInvoice)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 hover:text-amber-800 cursor-pointer"
+                    type="button"
+                    onClick={() => onNavigate('customer-detail', cust.id)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors cursor-pointer"
                   >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Issue Bill</span>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View Ledger</span>
                   </button>
                 </div>
               </div>
@@ -289,142 +343,164 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* Add / Edit Customer Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-neutral-100 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
-              <h3 className="text-base font-bold text-neutral-900">
-                {editingCustomer ? 'Edit Client Details' : 'Add New Client / Company'}
+      {/* Add / Edit Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+              <h3 className="text-base font-bold text-slate-900">
+                {editingCustomer ? 'Edit Customer Account' : 'Add New Customer'}
               </h3>
               <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setModalOpen(false)}
-                className="text-neutral-400 hover:text-neutral-600 p-1"
+                onClick={() => setIsModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Company / Entity Name *</label>
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Company / Firm Name *
+                  </label>
                   <input
-                    required
                     type="text"
-                    value={formData.companyName}
-                    onChange={(e) => setFormData({ ...formData, companyName: e.target.value, name: e.target.value })}
-                    placeholder="e.g. Sobha Developers"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                    required
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="e.g. Prestige Estates Projects Ltd"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Contact Person Name</label>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Contact Person Name *
+                  </label>
                   <input
                     type="text"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Rajesh Kumar"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">GSTIN (15 Digits)</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Phone Number *</label>
                   <input
                     type="text"
-                    value={formData.gstin}
-                    onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
-                    placeholder="29AAAAA0000A1Z5"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono uppercase focus:ring-1 focus:ring-amber-500 outline-none"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98450 00000"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">PAN Number</label>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    GSTIN (Optional)
+                  </label>
                   <input
                     type="text"
-                    value={formData.pan}
-                    onChange={(e) => setFormData({ ...formData, pan: e.target.value.toUpperCase() })}
+                    maxLength={15}
+                    value={gstin}
+                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                    placeholder="37AAAAA0000A1Z5"
+                    className="w-full px-3 py-2 font-mono border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
+                  />
+                  {!isGstinValid && (
+                    <span className="text-[10px] text-rose-600 flex items-center gap-1 mt-1">
+                      <AlertCircle className="w-3 h-3" /> Check 15-character GSTIN format
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">PAN (Optional)</label>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    value={pan}
+                    onChange={(e) => setPan(e.target.value.toUpperCase())}
                     placeholder="AAAAA0000A"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl font-mono uppercase focus:ring-1 focus:ring-amber-500 outline-none"
+                    className="w-full px-3 py-2 font-mono border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
-                <div className="col-span-2">
-                  <label className="block font-semibold text-neutral-700 mb-1">Billing / Site Address *</label>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Billing Address *
+                  </label>
                   <input
+                    type="text"
                     required
-                    type="text"
-                    value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="Plot No., Road, Industrial Area"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Plot No, Industrial Area, Street"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">City</label>
+                  <label className="block font-semibold text-slate-700 mb-1">City *</label>
                   <input
                     type="text"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">State & GST Code</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={formData.state}
-                      onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                      className="flex-1 px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={formData.stateCode}
-                      onChange={(e) => setFormData({ ...formData, stateCode: e.target.value })}
-                      className="w-14 px-2 py-2 border border-neutral-300 rounded-xl text-center font-mono focus:ring-1 focus:ring-amber-500 outline-none"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Phone *</label>
-                  <input
                     required
-                    type="text"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="+91 98450..."
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-neutral-700 mb-1">Email</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Pincode</label>
+                  <input
+                    type="text"
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">State *</label>
+                  <select
+                    value={state}
+                    onChange={(e) => handleStateChange(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white focus:border-blue-600 outline-none"
+                  >
+                    {INDIAN_STATES.map((st) => (
+                      <option key={st.code} value={st.name}>
+                        {st.name} ({st.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Email (Optional)
+                  </label>
                   <input
                     type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="billing@company.com"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-xl focus:ring-1 focus:ring-amber-500 outline-none"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="accounts@client.com"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:border-blue-600 outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-4 border-t border-neutral-100">
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
                 <button
                   type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-neutral-600 hover:bg-neutral-100 rounded-xl font-medium"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl font-bold"
+                  disabled={isSaving}
+                  className="px-5 py-2 font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl shadow-xs cursor-pointer"
                 >
-                  {isSubmitting ? 'Saving...' : editingCustomer ? 'Update Client' : 'Save Client'}
+                  {isSaving ? 'Saving...' : editingCustomer ? 'Save Changes' : 'Add Customer'}
                 </button>
               </div>
             </form>
@@ -432,14 +508,19 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* Delete Dialog */}
       <ConfirmDialog
         isOpen={!!deleteId}
-        title="Delete Client"
-        message="Are you sure you want to delete this client? Invoices linked to this client will remain intact."
-        confirmLabel="Delete Client"
+        title="Delete Customer"
+        message="Are you sure you want to delete this customer? Existing invoices for this customer will remain intact."
+        confirmLabel="Delete"
         isDestructive={true}
-        onConfirm={handleDelete}
+        onConfirm={async () => {
+          if (deleteId) {
+            await deleteCustomer(deleteId);
+            showToast('Customer removed', 'info');
+            setDeleteId(null);
+          }
+        }}
         onCancel={() => setDeleteId(null)}
       />
     </div>

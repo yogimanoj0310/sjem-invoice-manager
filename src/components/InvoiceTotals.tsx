@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatCurrency } from '../utils/currency';
-import { numberToWords } from '../utils/numberToWords';
+import { Calculator } from 'lucide-react';
 
 interface InvoiceTotalsProps {
   taxableAmount: number;
@@ -10,6 +10,7 @@ interface InvoiceTotalsProps {
   totalGstAmount: number;
   roundOff: number;
   grandTotal: number;
+  amountInWords: string;
   isInterState: boolean;
 }
 
@@ -21,59 +22,67 @@ export const InvoiceTotals: React.FC<InvoiceTotalsProps> = ({
   totalGstAmount,
   roundOff,
   grandTotal,
+  amountInWords,
   isInterState,
 }) => {
-  const words = numberToWords(grandTotal);
-
   return (
-    <div className="bg-white p-5 rounded-2xl border border-neutral-200/80 shadow-xs space-y-4">
-      <h3 className="text-sm font-bold text-neutral-800">Tax Summary & Invoice Total</h3>
+    <div className="bg-white rounded-xl p-5 border border-slate-200/90 shadow-2xs space-y-4">
+      <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+        <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
+          <Calculator className="w-4 h-4" />
+        </div>
+        <h3 className="text-sm font-bold text-slate-900">Tax & Summary Breakdown</h3>
+      </div>
 
-      <div className="space-y-2 text-xs">
-        <div className="flex justify-between text-neutral-600 pb-1 border-b border-neutral-100">
-          <span>Total Taxable Amount</span>
-          <span className="font-mono font-semibold text-neutral-900">{formatCurrency(taxableAmount)}</span>
+      <div className="space-y-2.5 text-xs">
+        <div className="flex justify-between text-slate-600">
+          <span>Taxable Amount (Before Tax)</span>
+          <span className="font-semibold text-slate-900 font-mono">{formatCurrency(taxableAmount)}</span>
         </div>
 
         {!isInterState ? (
           <>
-            <div className="flex justify-between text-neutral-600">
-              <span>Central GST (CGST)</span>
-              <span className="font-mono font-semibold text-neutral-800">{formatCurrency(cgstAmount)}</span>
+            <div className="flex justify-between text-slate-600">
+              <span>CGST (Intra-State Central Tax)</span>
+              <span className="font-medium text-slate-800 font-mono">{formatCurrency(cgstAmount)}</span>
             </div>
-            <div className="flex justify-between text-neutral-600 pb-1 border-b border-neutral-100">
-              <span>State GST (SGST)</span>
-              <span className="font-mono font-semibold text-neutral-800">{formatCurrency(sgstAmount)}</span>
+            <div className="flex justify-between text-slate-600">
+              <span>SGST (Intra-State State Tax)</span>
+              <span className="font-medium text-slate-800 font-mono">{formatCurrency(sgstAmount)}</span>
             </div>
           </>
         ) : (
-          <div className="flex justify-between text-neutral-600 pb-1 border-b border-neutral-100">
-            <span>Integrated GST (IGST)</span>
-            <span className="font-mono font-semibold text-neutral-800">{formatCurrency(igstAmount)}</span>
+          <div className="flex justify-between text-slate-600">
+            <span>IGST (Inter-State Integrated Tax)</span>
+            <span className="font-medium text-slate-800 font-mono">{formatCurrency(igstAmount)}</span>
           </div>
         )}
 
-        <div className="flex justify-between text-neutral-600">
-          <span>Total GST Taxes</span>
-          <span className="font-mono font-semibold text-amber-700">{formatCurrency(totalGstAmount)}</span>
+        <div className="flex justify-between text-slate-600 pt-1.5 border-t border-dashed border-slate-200">
+          <span className="font-medium">Total GST Tax</span>
+          <span className="font-semibold text-slate-900 font-mono">{formatCurrency(totalGstAmount)}</span>
         </div>
 
-        {roundOff !== 0 && (
-          <div className="flex justify-between text-neutral-500">
-            <span>Round Off</span>
-            <span className="font-mono">{roundOff > 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}</span>
-          </div>
-        )}
-
-        <div className="flex justify-between text-base font-extrabold text-neutral-900 pt-3 border-t-2 border-neutral-900">
-          <span>Grand Total (INR)</span>
-          <span className="font-mono text-amber-700">{formatCurrency(grandTotal)}</span>
+        <div className="flex justify-between text-slate-500">
+          <span>Round Off</span>
+          <span className="font-mono">
+            {roundOff >= 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}
+          </span>
         </div>
-      </div>
 
-      <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200/70 text-xs">
-        <span className="text-neutral-500 block text-[11px] uppercase font-semibold">Amount in Words:</span>
-        <span className="font-semibold text-neutral-800 italic">{words}</span>
+        <div className="pt-3 border-t border-slate-200 flex items-baseline justify-between">
+          <span className="text-sm font-bold text-slate-900">Grand Total</span>
+          <span className="text-2xl font-extrabold text-blue-600 font-mono">
+            {formatCurrency(grandTotal)}
+          </span>
+        </div>
+
+        <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-950">
+          <span className="font-bold uppercase tracking-wider text-[10px] text-blue-700 block mb-0.5">
+            Amount in Words:
+          </span>
+          <span className="font-semibold italic">{amountInWords}</span>
+        </div>
       </div>
     </div>
   );
